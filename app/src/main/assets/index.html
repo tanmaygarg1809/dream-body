@@ -88,6 +88,7 @@ section{animation:in .2s}
  <div class="card"><h2>Weekly email</h2><div class="mute">One-time setup is described in the README on GitHub.</div>
   <label>Your email<input id="s-email" type="email"></label><label>Script web app URL<input id="s-mailurl"></label><label>Secret word<input id="s-secret" type="password"></label>
   <button class="wide" id="mailtest">Send a test email</button><div class="mute" id="mailmsg" aria-live="polite"></div></div>
+ <div class="card"><h2>Start again</h2><div class="mute">Delete what the app has saved and set it up from the beginning.</div><button class="wide" id="reset">Delete my data…</button></div>
  <div class="card"><h2>Backup</h2><button class="wide" id="exp">Copy my log</button><textarea id="bk" rows="3" placeholder="Paste a backup to restore" aria-label="Backup text"></textarea><button class="wide" id="imp">Restore</button></div>
 </section>
 </main>
@@ -522,10 +523,22 @@ $('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);if(!d||Array.isArray
 let lastSync=Date.now();
 window.onHealth=r=>{
  if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer.':r.status==='denied'?'Not connected. Allow Dream Body in Health Connect settings.':'Could not read Health Connect.';return}
- let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
+ let n=0;for(const [k,v] of Object.entries(r.days)){if(!(cfg.since&&k<cfg.since)&&Object.keys(v).length){days[k]={...days[k],...v};n++}}
  persist();if(tab!=='workout'&&tab!=='set')render();$('hcmsg').textContent=n?'Synced '+n+' days.':'Connected, but no data found yet.';
 };
 $('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else toast('Only works in the Android app')};
+/* start again: nothing is removed until the second, clearly labelled tap */
+function resetSheet(){
+ const wipe=everything=>{const keepCfg=everything?{}:cfg;
+  localStorage.removeItem('fitlog');localStorage.setItem('fitcfg',JSON.stringify({...keepCfg,since:iso(new Date())}));
+  window.Health?.resetWater?.();days={};location.reload()};
+ const confirm=(title,what,everything)=>sheet(title,el('p',{},what+' This cannot be undone.'),el('p',{class:'mute'},'Your records in Health Connect, Fitbit or FITTR are not touched. The app will collect them again from today only.'),
+  btn(everything?'Yes, delete everything':'Yes, delete my log',()=>wipe(everything),'pri wide'),btn('Cancel',close,'wide'));
+ sheet('Start again',el('p',{class:'mute'},'Tip: copy your log under Backup first if you might want it later.'),
+  btn('Delete my log, keep settings',()=>confirm('Delete my log?','Food, water, weight, measurements, workouts, steps and sleep will be deleted. Your targets, key and email setup stay.',false),'wide'),
+  btn('Delete everything',()=>confirm('Delete everything?','Your whole log and all settings, including your Gemini key and email setup, will be deleted.',true),'wide'));
+}
+$('reset').onclick=resetSheet;
 $('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>120000){lastSync=Date.now();window.Health?.sync()}});
 window.pullWater();render();remind();window.Health?.sync();mail(false);

@@ -70,6 +70,12 @@ public class WaterWidget extends AppWidgetProvider {
         return out.toString();
     }
 
+    /** Forgets every glass, when the person starts again. */
+    static synchronized void reset(Context c) {
+        prefs(c).edit().clear().apply();
+        draw(c);
+    }
+
     /** The app's figure for a day, so the widget matches what the app shows. */
     static synchronized void set(Context c, String day, int ml, int goal) {
         SharedPreferences p = prefs(c);

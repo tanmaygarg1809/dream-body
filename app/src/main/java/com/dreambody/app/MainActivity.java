@@ -110,6 +110,11 @@ public class MainActivity extends Activity {
             }
 
             @JavascriptInterface
+            public void resetWater() {
+                WaterWidget.reset(MainActivity.this);
+            }
+
+            @JavascriptInterface
             public void addWidget() {
                 runOnUiThread(() -> pinWidget());
             }
