@@ -281,11 +281,12 @@ function review(slot,x,detail,photo){
  const f={name:el('input'),kcal:el('input',{type:'number',inputmode:'numeric'}),protein:el('input',{type:'number',inputmode:'numeric'}),carbs:el('input',{type:'number',inputmode:'numeric'}),fat:el('input',{type:'number',inputmode:'numeric'})};
  for(const k in f)f[k].value=x[k]??'';
  let add;const meals=div('chips',...MEALS.map(m=>el('button',{'aria-selected':m===slot,onclick:()=>{slot=m;add.textContent='Add to '+m;[...meals.children].forEach(c=>c.setAttribute('aria-selected',c.textContent===m))}},m)));
- let times=1;const chips=div('chips',...[0.5,1,1.5,2].map(n=>el('button',{'aria-selected':n===1,onclick:e=>{times=n;[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},'×'+n)));
- sheet('Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'kcal',f.kcal),el('label',{},'Protein g',f.protein),el('label',{},'Carbs g',f.carbs),el('label',{},'Fat g',f.fat)),el('label',{},'Portion'),chips,
+ /* the portion buttons change the numbers straight away, so what you see is what is saved */
+ let times=1;const chips=div('chips',...[[0.5,'Half'],[1,'As estimated'],[1.5,'1½ times'],[2,'Double']].map(([n,label])=>el('button',{'aria-selected':n===1,onclick:e=>{times=n;for(const k of ['kcal','protein','carbs','fat'])if(x[k]!==undefined)f[k].value=Math.round(x[k]*n);else if(f[k].value!=='')f[k].value=Math.round(f[k].value*n);[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},label)));
+ sheet('Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'Calories (kcal)',f.kcal),el('label',{},'Protein (g)',f.protein),el('label',{},'Carbs (g)',f.carbs),el('label',{},'Fat (g)',f.fat)),el('label',{},'How much did you eat?'),chips,
   el('label',{},'Meal'),meals,
   add=btn('Add to '+slot,()=>{const name=f.name.value.trim();if(!name||f.kcal.value===''||+f.kcal.value<0)return toast('Enter a name and calories');
-   const v=k=>Math.round((+f[k].value||0)*times);save({meals:[...(cur().meals||[]),{slot,name:name+(times===1?'':' ×'+times),kcal:v('kcal'),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
+   const v=k=>Math.round(+f[k].value||0);save({meals:[...(cur().meals||[]),{slot,name:name+(times===1?'':' ×'+times),kcal:v('kcal'),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
 }
 
 /* Google AI */
