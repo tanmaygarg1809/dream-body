@@ -27,6 +27,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .mini{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}.mini b{display:block;font-size:20px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-top:8px}.cal button{background:none;padding:2px 0;position:relative;aspect-ratio:1;border-radius:50%}.cal button svg{width:100%;height:100%}
 .cal .out{opacity:.35}.cal [aria-selected=true]{background:var(--in)}
+.item{width:100%;background:none;text-align:left;border-radius:0;border-top:1px solid var(--line);padding:10px 0;margin-top:10px;gap:10px}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -121,7 +122,7 @@ const html=(cls,s)=>{const e=div(cls);e.innerHTML=s;return e};
 
 /* sheet */
 let draft=null,ctl=null;
-function sheet(title,...kids){$('sheet').replaceChildren(div('row',el('h1',{class:'grow'},title),btn('✕',close,'round','Close')),...kids);$('sheet').hidden=$('veil').hidden=false;$('sheet').scrollTop=0}
+function sheet(title,...kids){$('sheet').replaceChildren(div('row',el('h1',{class:'grow'},title),btn('✕',close,'round','Close')),...kids.filter(Boolean));$('sheet').hidden=$('veil').hidden=false;$('sheet').scrollTop=0}
 function close(){ctl?.abort();ctl=null;$('sheet').hidden=$('veil').hidden=true}
 $('veil').onclick=close;
 window.appBack=()=>{if(!$('sheet').hidden){close();return true}if(tab!=='home'){view('home');return true}return false};
@@ -172,9 +173,22 @@ function food(){
   card(null,null,div('row',div('grow',big(num(k),'kcal'),div('mute','eaten')),el('div',{style:'text-align:right'},big(num(Math.abs(cfg.kcal-k)),'kcal'),div('mute',k>cfg.kcal?'over':'remaining'))),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:12px;text-align:center'},n,el('div',{style:'color:var(--ink)'},num(sum(m,f))+' / '+t+' g'))))),
   div('mute card','💡 '+TIPS[new Date(day).getDate()%TIPS.length]),
-  ...MEALS.map(slot=>{const items=m.map((x,i)=>[x,i]).filter(([x])=>(MEALS.includes(x.slot)?x.slot:'Snacks')===slot);
+  ...MEALS.map(slot=>{const inSlot=x=>(MEALS.includes(x.slot)?x.slot:'Snacks')===slot;const items=m.map((x,i)=>[x,i]).filter(([x])=>inSlot(x));
+   const before=new Date(day+'T12:00');before.setDate(before.getDate()-1);const prev=(days[iso(before)]?.meals||[]).filter(inSlot);
    return card(null,null,div('row',div('grow',el('b',{},slot),div('mute',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal':'Tap + to log')),btn('+',()=>addSheet(slot),'round pri','Add '+slot)),
-    ...items.map(([x,i])=>el('div',{class:'row',style:'margin-top:12px'},div('grow',x.name,div('mute',x.kcal+' kcal · P '+(x.protein||0)+' · C '+(x.carbs||0)+' · F '+(x.fat||0))),btn('✕',()=>{save({meals:m.filter((_,j)=>j!==i)});toast('Removed')},'round','Remove '+x.name))))}));
+    ...items.map(([x,i])=>el('button',{class:'item row',onclick:()=>editSheet(i)},div('grow',el('div',{},x.name),div('mute','Protein '+(x.protein||0)+' g · Carbs '+(x.carbs||0)+' g · Fat '+(x.fat||0)+' g')),el('b',{},x.kcal+' kcal'),el('span',{class:'mute'},'›'))),
+    !items.length&&prev.length?btn('Copy yesterday: '+prev.map(x=>x.name).join(', '),()=>{save({meals:[...(cur().meals||[]),...prev.map(x=>({...x}))]});toast('Added to '+slot)},'item mute'):'')}));
+}
+function editSheet(i){
+ const x=cur().meals[i],f={};
+ const field=(k,label,type)=>el('label',{},label,f[k]=el('input',{type:type||'number',inputmode:type?'text':'decimal',value:x[k]??''}));
+ const nums=['kcal','protein','carbs','fat'];
+ const scale=n=>()=>{for(const k of nums)f[k].value=Math.round((+x[k]||0)*n)};
+ const put=list=>{save({meals:list});close()};
+ sheet('Edit food',field('name','Food','text'),el('div',{class:'mute'},'Amount eaten'),el('div',{class:'chips'},...[[.5,'Half'],[1,'As logged'],[1.5,'×1.5'],[2,'Double']].map(([n,l])=>btn(l,scale(n),'chip'))),
+  field('kcal','Calories (kcal)'),field('protein','Protein (g)'),field('carbs','Carbs (g)'),field('fat','Fat (g)'),
+  btn('Save',()=>{const y={...x,name:f.name.value.trim()||x.name};for(const k of nums)y[k]=Math.max(0,+f[k].value||0);put(cur().meals.map((m,j)=>j===i?y:m));toast('Saved')},'pri'),
+  btn('Delete this item',()=>{put(cur().meals.filter((_,j)=>j!==i));toast('Removed')}));
 }
 function addSheet(slot){
  const q=el('input',{placeholder:'e.g. 2 rotis, dal and curd','aria-label':'Describe your food'}),status=el('div',{class:'mute','aria-live':'polite'});
