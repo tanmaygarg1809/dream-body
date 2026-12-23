@@ -15,7 +15,7 @@ Needs Android 10 or newer.
 1. In Google Health (Fitbit) or FITTR HART (ring), turn on sharing to Health Connect.
 2. In Dream Body, open Settings and tap **Connect and sync**.
 
-Steps, sleep, heart rate and weight for the last 30 days then update when you open the app.
+Steps, sleep, heart rate and weight (all your history if you allow past data) then update when you open the app.
 
 ## Google AI
 
@@ -40,4 +40,4 @@ Versions 1 to 3 used a different signing key each time. Copy your log from Setti
 
 ## Water widget
 
-Open Settings and tap **Add water widget**, or long-press the home screen, choose Widgets and pick Dream Body. Tap **+250** to log a glass.
+Open Settings and tap **Add water widget**, or long-press the home screen, choose Widgets and pick Dream Body. Tap **+** to log a 250 ml glass.

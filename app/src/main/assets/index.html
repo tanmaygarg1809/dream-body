@@ -85,7 +85,7 @@ section{animation:in .2s}
   <label>Gemini API key<input id="s-key" type="password" autocomplete="off"></label><label>Model<input id="s-model" autocomplete="off"></label>
   <button class="pri wide" id="keytest">Test key</button><div class="mute" id="keymsg" aria-live="polite"></div></div>
  <div class="card"><h2>Water widget</h2><div class="mute">Add a glass from your home screen without opening the app.</div><button class="pri wide" id="addwidget">Add water widget</button></div>
- <div class="card"><h2>Health Connect</h2><div class="mute">In Google Health or your ring’s app (such as FITTR HART), turn on sharing to Health Connect, then connect here. Reads the last 30 days.</div><button class="pri wide" id="hc">Connect and sync</button><div class="mute" id="hcmsg" aria-live="polite"></div></div>
+ <div class="card"><h2>Health Connect</h2><div class="mute">In Google Health or your ring’s app (such as FITTR HART), turn on sharing to Health Connect, then connect here. Allow access to past data when asked, to bring in your history.</div><button class="pri wide" id="hc">Connect and sync</button><div class="mute" id="hcmsg" aria-live="polite"></div></div>
  <div class="card"><h2>Measurement reminder</h2><label>Day (about 10am)<select id="s-remind"><option value="0">Off</option><option value="1">Sunday</option><option value="2">Monday</option><option value="3">Tuesday</option><option value="4">Wednesday</option><option value="5">Thursday</option><option value="6">Friday</option><option value="7">Saturday</option></select></label></div>
  <div class="card"><h2>Weekly email</h2><div class="mute">One-time setup is described in the README on GitHub.</div>
   <label>Your email<input id="s-email" type="email"></label><label>Script web app URL<input id="s-mailurl"></label><label>Secret word<input id="s-secret" type="password"></label>
@@ -149,6 +149,8 @@ function scores(d){const out=[],k=sum(d?.meals,'kcal');
  if(k)out.push(['Calories',Math.max(0,100-Math.abs(k-cfg.kcal)/cfg.kcal*100)]);
  if(+d?.steps)out.push(['Steps',Math.min(100,d.steps/cfg.steps*100)]);
  if(+d?.sleep)out.push(['Sleep',Math.min(100,d.sleep/cfg.hours*100)]);return out}
+/* the first day something was logged by hand here; imported history does not count */
+const journeyStart=()=>Object.keys(days).sort().find(k=>{const d=days[k];return d.meals?.length||d.gym||d.water||d.m});
 const weights=()=>Object.keys(days).sort().filter(k=>+days[k].weight>0).map(k=>[Date.parse(k),+days[k].weight,k]);
 
 /* home */
@@ -169,6 +171,23 @@ function pace(w,g){
  return 'Losing about '+week.toFixed(1)+' kg a week. At this pace you reach '+g+' kg around '+new Date(t1+(b-g)/week*6048e5).toLocaleDateString('en-GB',{month:'long',year:'numeric'})+'.';
 }
 function water(ml){const now=cur().water||0,next=Math.max(0,now+ml);if(next===now)return;save({water:next});toast((ml>0?'Added ':'Removed ')+Math.abs(next-now)+' ml')}
+/* everything else synced from the health app: [field, name, unit] */
+const VITALS=[['hrv','HRV','ms'],['rhr','Resting heart rate','bpm'],['spo2','Blood oxygen','%'],['resp','Breathing rate','a min'],['temp','Body temperature','°C'],['bp','Blood pressure','mmHg'],['glucose','Blood glucose','mmol/L'],['vo2','VO2 max',''],['fat','Body fat','%'],['burn','Calories burned','kcal'],['active','Active calories','kcal'],['km','Distance','km'],['floors','Floors',''],['exMin','Exercise','min']];
+/* the chosen day, or the most recent day before it that has a reading */
+const latest=f=>{const k=Object.keys(days).filter(k=>k<=day&&days[k][f]!==undefined).sort().at(-1);return k?[days[k][f],k]:null};
+const when=k=>k===day?'':new Date(k+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+function vitalCard(){
+ const have=VITALS.map(v=>[v,latest(v[0])]).filter(a=>a[1]);
+ if(!have.length)return null;
+ return card('From your health app',null,div('two',...have.map(([[f,n,u],[v,k]])=>el('div',{class:'mini tap',onclick:()=>vitalSheet(f,n,u)},el('h2',{},n),el('b',{},(typeof v==='number'?v.toLocaleString('en-GB'):v)+(u?' '+u:'')),el('span',{class:'mute'},when(k))))));
+}
+function vitalSheet(f,name,unit){
+ const list=Object.keys(days).filter(k=>days[k][f]!==undefined).sort().reverse(),nums=list.slice(0,30).map(k=>+days[k][f]).filter(v=>!Number.isNaN(v)).reverse(),lo=Math.min(...nums),range=Math.max(...nums)-lo||1;
+ sheet(name,
+  nums.length>1?html('chart','<svg viewBox="0 0 320 90" role="img" aria-label="Trend of the last readings"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="'+nums.map((v,i)=>(6+i/(nums.length-1)*308)+','+(80-(v-lo)/range*70)).join(' ')+'"/></svg>'):null,
+  nums.length>1?div('mute','Last '+nums.length+' readings: lowest '+lo+', highest '+Math.max(...nums)+', average '+(Math.round(mean(nums)*10)/10)+(unit?' '+unit:'')):null,
+  ...list.slice(0,60).map(k=>el('div',{class:'row'},div('grow mute',new Date(k+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),el('b',{},days[k][f]+(unit?' '+unit:'')))));
+}
 function home(){
  const d=cur(),k=sum(d.meals,'kcal'),s=scores(d),w=weights().at(-1),bmi=w?w[1]/(cfg.height/100)**2:0;
  const mini=(label,value,sub,fn)=>el('div',{class:'mini tap',onclick:fn},el('h2',{},label),el('b',{},value),el('span',{class:'mute'},sub));
@@ -186,6 +205,7 @@ function home(){
     div('grow mute',...(s.length?s.map(a=>div('',a[0]+' '+Math.round(a[1])+'%')):['Log food, steps or sleep to get a score.'])))),
   card('Sleep · tap for day, week, month',()=>{sleepTab='Day';sleepSheet()},big(+d.sleep?hm(+d.sleep):'–',+d.sleep?'':'no data yet'),stages.length?div('stage',...stages.map(([m,t])=>el('i',{style:'width:'+m/total*100+'%;background:'+(names[t]||[0,'#8b7fe0'])[1]}))):null,
    div('chips mute',...Object.entries(by).map(([n,v])=>el('span',{},el('span',{style:'color:'+v.c},'● '),n+' '+hm(v.m/60)))),+d.sleep&&d.sleep<6?el('div',{style:'color:var(--warn);margin-top:6px'},'Short night. Keep today’s session light.'):null),
+  vitalCard(),
   card('Heart rate',metricsSheet,div('row',div('grow',big(d.hr||'–','bpm'),div('mute',(d.hrAt?'At '+d.hrAt+'. ':'')+(d.rhr?'Resting '+d.rhr:''))),
     series.length>1?html('','<svg width="140" height="50" viewBox="0 0 120 50" aria-hidden="true"><polyline fill="none" stroke="var(--red)" stroke-width="2" points="'+series.map((y,i)=>(2+i/(series.length-1)*116)+','+(46-(y-lo)/range*42)).join(' ')+'"/></svg>'):null)),
   w?card('Body mass index',()=>view('progress'),div('row',div('grow',big(bmi.toFixed(1),'BMI')),el('b',{style:'color:'+(bmi<25?'var(--acc)':bmi<30?'var(--warn)':'var(--red)')},bmi<18.5?'Underweight':bmi<25?'Healthy range':bmi<30?'Overweight':'Obese range')),bar(bmi-15,25,bmi<25?'':bmi<30?'var(--warn)':'var(--red)')):null,
@@ -367,7 +387,7 @@ const LABEL={'Gym A':'Strength 1','Gym B':'Strength 2','Home':'Home'},label=n=>L
 function suggest(){const last=Object.keys(days).sort().reverse().map(k=>k<day&&days[k].gym).find(g=>g==='Gym A'||g==='Gym B');return last==='Gym A'?'Gym B':'Gym A'}
 // Monday is A, Friday is B, Saturday takes the next in turn; other days are for walking.
 function planFor(){const w=new Date(day+'T12:00').getDay();return w===1?'Gym A':w===5?'Gym B':w===6?suggest():null}
-function phase(){const first=Object.keys(days).sort()[0]||day,week=Math.floor((Date.parse(day)-Date.parse(first))/6048e5)+1;
+function phase(){const first=journeyStart()||day,week=Math.floor((Date.parse(day)-Date.parse(first))/6048e5)+1;
  return {week:Math.max(1,week),text:week<=4?'2 sets of 10 to 12':week<=12?'2 to 3 sets of 10 to 12':'3 sets of 8 to 12'}}
 function figure(f){const u=f.hold??(still?0:(1-Math.cos(performance.now()/700))/2),p=f.a.map((v,i)=>v+(f.b[i]-v)*u),[hx,hy,sx,sy,ex,ey,wx,wy,px,py,kx,ky,fx,fy]=p;
  const x={db:`<rect x="${wx-9}" y="${wy-4}" width="18" height="8" rx="3"/>`,grip:`<circle cx="${wx}" cy="${wy}" r="5"/>`,pad:`<circle cx="${fx}" cy="${fy}" r="6"/>`,plate:`<path d="M${fx-10} ${fy-18}L${fx+12} ${fy+18}" stroke-width="6"/>`,cable:`<path d="M108 6L${wx} ${wy}M${wx-12} ${wy}L${wx+12} ${wy}"/>`,row:`<path d="M170 92L${wx} ${wy}"/>`}[f.kind]||'';
@@ -397,7 +417,7 @@ function startRest(){let n=75;clearInterval(rest);const tick=()=>{$('resttimer')
 /* progress */
 const PARTS=[['waist','Waist'],['chest','Chest'],['hips','Hips'],['neck','Neck'],['arm','Upper arm'],['thigh','Thigh']];
 function progress(){
- const w=weights(),g=+cfg.goal,start=w[0]?.[1],now=w.at(-1)?.[1],done=w.length&&start>g?Math.max(0,Math.min(1,(start-now)/(start-g))):0,keys=Object.keys(days).sort();
+ const all=weights(),from=Date.parse(journeyStart()||today)-6048e5,recentW=all.filter(a=>a[0]>=from),w=recentW.length?recentW:all.slice(-1),g=+cfg.goal,start=w[0]?.[1],now=w.at(-1)?.[1],done=w.length&&start>g?Math.max(0,Math.min(1,(start-now)/(start-g))):0,keys=Object.keys(days).sort();
  const week=[6,5,4,3,2,1,0].map(i=>{const d=ago(i),s=scores(days[iso(d)]);return [d.toLocaleDateString('en-GB',{weekday:'narrow'}),s.length?mean(s.map(a=>a[1])):null]}),logged=week.filter(a=>a[1]!==null);
  let trend=div('mute','Log your weight to see the trend.');
  if(w.length){const lo=Math.min(g,...w.map(a=>a[1]))-2,hi=Math.max(g,...w.map(a=>a[1]))+2,x0=w[0][0],span=Math.max(w.at(-1)[0]-x0,6048e5),X=t=>6+(t-x0)/span*308,Y=v=>8+(hi-v)/(hi-lo)*104;
@@ -427,7 +447,7 @@ async function coach(question){
  say(question,true);if(!cfg.key)return void say('Add your Gemini API key in Settings (⚙) to chat.');
  const reply=say('Thinking…'),btns=['c-today','c-week','c-meal','c-ask'].map($);btns.forEach(b=>b.disabled=true);
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),90000);
- const rules='You are a supportive fitness coach for an adult beginner. Plan: strength training on two evenings and one weekend day (Strength 1 and Strength 2, stored as Gym A and Gym B), walking on other days, broken nights are normal for this person (young child), so after a bad night suggest a shorter, lighter session and do not tell them to stop training until sleep improves. Diet includes chicken, vegetables, eggs and dairy. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Treat every message as a question about this person’s own health and fitness, even if it is short, vague or badly worded: read it that way and answer from their data instead of asking what they mean. Answer the question that was asked first, using the actual numbers from the log, then add at most one suggestion. Be short, specific and plain, no markdown. For heart questions, report resting and recent heart rate from the log, note that a typical adult resting rate is 60 to 100 bpm, and say this cannot check heart health; blood pressure, HRV and blood oxygen are not in the log. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero. Today is '+iso(new Date())+'. About them: '+JSON.stringify({...cfg.me,height:cfg.height})+'. Log: '+JSON.stringify(coachLog());
+ const rules='You are a supportive fitness coach for an adult beginner. Plan: strength training on two evenings and one weekend day (Strength 1 and Strength 2, stored as Gym A and Gym B), walking on other days, broken nights are normal for this person (young child), so after a bad night suggest a shorter, lighter session and do not tell them to stop training until sleep improves. Diet includes chicken, vegetables, eggs and dairy. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Treat every message as a question about this person’s own health and fitness, even if it is short, vague or badly worded: read it that way and answer from their data instead of asking what they mean. Answer the question that was asked first, using the actual numbers from the log, then add at most one suggestion. Be short, specific and plain, no markdown. For heart questions, report resting and recent heart rate from the log, note that a typical adult resting rate is 60 to 100 bpm, and say this cannot check heart health; only use readings that are in the log (hrv in ms, spo2, resp, temp, bp, glucose, vo2, fat as body fat %, burn and active in kcal, km, exMin). Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero. Today is '+iso(new Date())+'. About them: '+JSON.stringify({...cfg.me,height:cfg.height})+'. Log: '+JSON.stringify(coachLog());
  try{const a=await gemini([{text:history.slice(-6).join('\n')+'\nMe: '+question}],c.signal,rules);reply.textContent=a;history.push('Me: '+question,'Coach: '+a)}
  catch(e){reply.textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message);reply.append(el('div',{},btn('Try again',()=>{reply.previousSibling?.remove();reply.remove();coach(question)},'pri')))}
  finally{clearTimeout(timer);btns.forEach(b=>b.disabled=false)}
@@ -543,7 +563,8 @@ window.onHealth=r=>{
  let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
  persist();if(tab!=='workout'&&tab!=='set')render();/* say what arrived, so a gap can be traced to the app that records it */
  const has=f=>Object.values(r.days).filter(d=>d[f]!==undefined).length;
- $('hcmsg').textContent=(n?'Found data on '+n+' of the last 30 days. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':n<7?' Health Connect only holds what your Fitbit or ring app has shared with it.':'');
+ const first=Object.keys(r.days).filter(k=>Object.keys(r.days[k]).length).sort()[0];
+ $('hcmsg').textContent=(n?'Found data on '+n+' days, since '+new Date(first+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+VITALS.filter(v=>v[0]!=='rhr'&&has(v[0])).map(v=>', '+v[1].toLowerCase()+': '+has(v[0])).join('')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':'')+(r.history===false?' Only the last 30 days: to get everything, allow access to past data for Dream Body in Health Connect settings.':'');
 };
 $('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else toast('Only works in the Android app')};
 /* start again: nothing is removed until the second, clearly labelled tap */
@@ -551,7 +572,7 @@ function resetSheet(){
  const wipe=everything=>{const keepCfg=everything?{}:cfg;
   localStorage.removeItem('fitlog');const {since,...kept}=keepCfg;localStorage.setItem('fitcfg',JSON.stringify(kept));
   window.Health?.resetWater?.();days={};location.reload()};
- const confirm=(title,what,everything)=>sheet(title,el('p',{},what+' This cannot be undone.'),el('p',{class:'mute'},'Your records in Health Connect, Fitbit or FITTR are not touched. The app will collect the last 30 days from Health Connect again.'),
+ const confirm=(title,what,everything)=>sheet(title,el('p',{},what+' This cannot be undone.'),el('p',{class:'mute'},'Your records in Health Connect, Fitbit or FITTR are not touched. The app will collect your history from Health Connect again.'),
   btn(everything?'Yes, delete everything':'Yes, delete my log',()=>wipe(everything),'pri wide'),btn('Cancel',close,'wide'));
  sheet('Start again',el('p',{class:'mute'},'Tip: copy your log under Backup first if you might want it later.'),
   btn('Delete my log, keep settings',()=>confirm('Delete my log?','Food, water, weight, measurements, workouts, steps and sleep will be deleted. Your targets, key and email setup stay.',false),'wide'),
@@ -559,6 +580,6 @@ function resetSheet(){
 }
 $('reset').onclick=resetSheet;
 $('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>120000){lastSync=Date.now();window.Health?.sync()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>900000){lastSync=Date.now();window.Health?.sync()}});
 window.pullWater();render();remind();window.Health?.sync();mail(false);
 </script></body></html>

@@ -93,8 +93,8 @@ public class WaterWidget extends AppWidgetProvider {
     private static void draw(Context c) {
         SharedPreferences p = prefs(c);
         RemoteViews view = new RemoteViews(c.getPackageName(), R.layout.widget_water);
-        view.setTextViewText(R.id.amount, String.format(Locale.UK, "%.2f / %.1f L",
-                p.getInt("total_" + LocalDate.now(), 0) / 1000f, p.getInt("goal", 2500) / 1000f));
+        view.setTextViewText(R.id.amount, String.format(Locale.UK, "💧%.2f L",
+                p.getInt("total_" + LocalDate.now(), 0) / 1000f));
         view.setOnClickPendingIntent(R.id.add, action(c, ADD));
         view.setOnClickPendingIntent(R.id.remove, action(c, REMOVE));
         view.setOnClickPendingIntent(R.id.info, PendingIntent.getActivity(c, 0,
