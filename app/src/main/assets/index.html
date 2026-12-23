@@ -540,16 +540,18 @@ $('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);if(!d||Array.isArray
 let lastSync=Date.now();
 window.onHealth=r=>{
  if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer.':r.status==='denied'?'Not connected. Allow Dream Body in Health Connect settings.':'Could not read Health Connect.';return}
- let n=0;for(const [k,v] of Object.entries(r.days)){if(!(cfg.since&&k<cfg.since)&&Object.keys(v).length){days[k]={...days[k],...v};n++}}
- persist();if(tab!=='workout'&&tab!=='set')render();$('hcmsg').textContent=n?'Synced '+n+' days.':'Connected, but no data found yet.';
+ let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
+ persist();if(tab!=='workout'&&tab!=='set')render();/* say what arrived, so a gap can be traced to the app that records it */
+ const has=f=>Object.values(r.days).filter(d=>d[f]!==undefined).length;
+ $('hcmsg').textContent=(n?'Found data on '+n+' of the last 30 days. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':n<7?' Health Connect only holds what your Fitbit or ring app has shared with it.':'');
 };
 $('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else toast('Only works in the Android app')};
 /* start again: nothing is removed until the second, clearly labelled tap */
 function resetSheet(){
  const wipe=everything=>{const keepCfg=everything?{}:cfg;
-  localStorage.removeItem('fitlog');localStorage.setItem('fitcfg',JSON.stringify({...keepCfg,since:iso(new Date())}));
+  localStorage.removeItem('fitlog');const {since,...kept}=keepCfg;localStorage.setItem('fitcfg',JSON.stringify(kept));
   window.Health?.resetWater?.();days={};location.reload()};
- const confirm=(title,what,everything)=>sheet(title,el('p',{},what+' This cannot be undone.'),el('p',{class:'mute'},'Your records in Health Connect, Fitbit or FITTR are not touched. The app will collect them again from today only.'),
+ const confirm=(title,what,everything)=>sheet(title,el('p',{},what+' This cannot be undone.'),el('p',{class:'mute'},'Your records in Health Connect, Fitbit or FITTR are not touched. The app will collect the last 30 days from Health Connect again.'),
   btn(everything?'Yes, delete everything':'Yes, delete my log',()=>wipe(everything),'pri wide'),btn('Cancel',close,'wide'));
  sheet('Start again',el('p',{class:'mute'},'Tip: copy your log under Backup first if you might want it later.'),
   btn('Delete my log, keep settings',()=>confirm('Delete my log?','Food, water, weight, measurements, workouts, steps and sleep will be deleted. Your targets, key and email setup stay.',false),'wide'),
