@@ -12,10 +12,10 @@ Needs Android 10 or newer.
 
 ## Health Connect (Android 14 or newer)
 
-1. In the Google Health app, turn on sharing to Health Connect.
+1. In Google Health (Fitbit) or FITTR HART (ring), turn on sharing to Health Connect.
 2. In Dream Body, open Settings and tap **Connect and sync**.
 
-Steps, sleep, heart rate and weight for the last 7 days then update when you open the app.
+Steps, sleep, heart rate and weight for the last 30 days then update when you open the app.
 
 ## Google AI
 

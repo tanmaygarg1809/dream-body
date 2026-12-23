@@ -34,7 +34,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
-/** Reads the last 7 days from Health Connect. All callbacks run on the main thread. */
+/** Reads the last 30 days from Health Connect. All callbacks run on the main thread. */
 @RequiresApi(34)
 final class HealthSync {
     static final String[] PERMISSIONS = {
@@ -44,7 +44,7 @@ final class HealthSync {
             "android.permission.health.READ_WEIGHT",
             "android.permission.health.READ_HEART_RATE",
     };
-    private static final int DAYS = 7;
+    private static final int DAYS = 30;
 
     private final HealthConnectManager manager;
     private final Executor main;

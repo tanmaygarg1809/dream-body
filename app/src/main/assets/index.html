@@ -20,11 +20,13 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .pri{background:var(--acc);color:var(--on);font-weight:700}.wide{width:100%;margin-top:10px}
 .round{width:40px;height:40px;border-radius:50%;padding:0;font-size:20px;flex:none}
 .chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{border-radius:20px;padding:8px 14px;font-size:14px}.chips button[aria-selected=true]{background:var(--acc);color:var(--on)}
-#strip{display:flex;justify-content:space-between;margin-top:10px}#strip button{background:none;padding:4px 0;width:13%;font-size:11px;color:var(--mute);border:1px solid transparent;border-radius:20px}
+#strip{display:flex;gap:4px;margin-top:10px;overflow-x:auto;scrollbar-width:none;position:relative;scroll-snap-type:x proximity}#strip::-webkit-scrollbar{display:none}#strip button{background:none;padding:4px 0;flex:0 0 calc((100% - 24px)/7);scroll-snap-align:center;font-size:11px;color:var(--mute);border:1px solid transparent;border-radius:20px}
 #strip b{display:block;font-size:16px;color:var(--ink);padding:2px 0}#strip [aria-selected=true]{border-color:var(--acc);background:var(--card)}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--acc);transition:width .4s}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mini{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}.mini b{display:block;font-size:20px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-top:8px}.cal button{background:none;padding:2px 0;position:relative;aspect-ratio:1;border-radius:50%}.cal button svg{width:100%;height:100%}
+.cal .out{opacity:.35}.cal [aria-selected=true]{background:var(--in)}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -42,7 +44,7 @@ section{animation:in .2s}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header><main style="padding:0">
- <div class="row"><div class="grow"><h1 id="title">Today</h1><div class="mute" id="sub"></div></div><button class="round" id="coachbtn" aria-label="AI coach">✨</button><button class="round" id="gear" aria-label="Settings">⚙</button></div>
+ <div class="row"><div class="grow"><h1 id="title">Today</h1><div class="mute" id="sub"></div></div><button class="round" id="calbtn" aria-label="Calendar">📅</button><button class="round" id="coachbtn" aria-label="AI coach">✨</button><button class="round" id="gear" aria-label="Settings">⚙</button></div>
  <div id="strip"></div>
 </main></header>
 <main>
@@ -73,7 +75,7 @@ section{animation:in .2s}
  <div class="card"><h2>Google AI</h2><div class="mute">Create a key at aistudio.google.com/apikey. It stays on this phone. Photos, food text and coach questions are sent to Google.</div>
   <label>Gemini API key<input id="s-key" type="password" autocomplete="off"></label><label>Model<input id="s-model" autocomplete="off"></label>
   <button class="pri wide" id="keytest">Test key</button><div class="mute" id="keymsg" aria-live="polite"></div></div>
- <div class="card"><h2>Health Connect</h2><div class="mute">In Google Health, turn on sharing to Health Connect, then connect here.</div><button class="pri wide" id="hc">Connect and sync</button><div class="mute" id="hcmsg" aria-live="polite"></div></div>
+ <div class="card"><h2>Health Connect</h2><div class="mute">In Google Health or your ring’s app (such as FITTR HART), turn on sharing to Health Connect, then connect here. Reads the last 30 days.</div><button class="pri wide" id="hc">Connect and sync</button><div class="mute" id="hcmsg" aria-live="polite"></div></div>
  <div class="card"><h2>Measurement reminder</h2><label>Day (about 10am)<select id="s-remind"><option value="0">Off</option><option value="1">Sunday</option><option value="2">Monday</option><option value="3">Tuesday</option><option value="4">Wednesday</option><option value="5">Thursday</option><option value="6">Friday</option><option value="7">Saturday</option></select></label></div>
  <div class="card"><h2>Weekly email</h2><div class="mute">One-time setup is described in the README on GitHub.</div>
   <label>Your email<input id="s-email" type="email"></label><label>Script web app URL<input id="s-mailurl"></label><label>Secret word<input id="s-secret" type="password"></label>
@@ -306,7 +308,35 @@ async function mail(test){
 
 /* shell */
 const TITLES={home:'Today',food:'Nutrition',workout:'Workout',progress:'Progress',coach:'AI coach',set:'Settings'};
-function strip(){$('strip').replaceChildren(...[6,5,4,3,2,1,0].map(i=>{const d=ago(i),k=iso(d);return el('button',{'aria-selected':k===day,onclick:()=>{day=k;plan=null;render()}},d.toLocaleDateString('en-GB',{weekday:'short'}),el('b',{},String(d.getDate())))}))}
+let stripDay='';
+function strip(){
+ const box=$('strip'),was=box.scrollLeft;
+ // 90 days back and 7 ahead; swipe to move.
+ box.replaceChildren(...Array.from({length:98},(_,n)=>{const d=ago(90-n),k=iso(d);return el('button',{'aria-selected':k===day,'data-day':k,onclick:()=>{day=k;plan=null;render()}},d.toLocaleDateString('en-GB',{weekday:'short'}),el('b',{},String(d.getDate())),d.getDate()===1?d.toLocaleDateString('en-GB',{month:'short'}):null)}));
+ const sel=box.querySelector('[aria-selected=true]');
+ if(box.hidden)return;
+ if(stripDay!==day&&sel){box.scrollLeft=sel.offsetLeft-(box.clientWidth-sel.offsetWidth)/2;stripDay=day}else box.scrollLeft=was;
+}
+
+/* calendar: three rings a day for sleep, steps and calories; a dot marks exercise */
+let month=null;
+function rings(d,label,future){
+ const k=sum(d?.meals,'kcal');
+ const v=[[+d?.sleep?Math.min(1,d.sleep/cfg.hours):0,'#d98be8',16],[+d?.steps?Math.min(1,d.steps/cfg.steps):0,'#d8d66a',12.5],[k?Math.max(0,1-Math.abs(k-cfg.kcal)/cfg.kcal):0,'#5ee0c0',9]];
+ return '<svg viewBox="0 0 36 36" aria-hidden="true">'+v.map(([f,c,r])=>'<circle cx="18" cy="18" r="'+r+'" fill="none" stroke="var(--line)" stroke-width="2"/>'+(f&&!future?'<circle cx="18" cy="18" r="'+r+'" fill="none" stroke="'+c+'" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="'+f*100+' 100" transform="rotate(-90 18 18)"/>':'')).join('')+'<text x="18" y="21" text-anchor="middle" font-size="9" fill="var(--ink)">'+label+'</text>'+(d?.gym?'<circle cx="31" cy="5" r="3.5" fill="var(--acc)"/>':'')+'</svg>'}
+function calendar(){
+ if(!month)month=new Date(day.slice(0,7)+'-01T12:00');
+ const y=month.getFullYear(),m=month.getMonth(),lead=(new Date(y,m,1).getDay()+6)%7,cells=Math.ceil((lead+new Date(y,m+1,0).getDate())/7)*7;
+ const move=n=>{month=new Date(y,m+n,1,12);calendar()};
+ const grid=div('cal',...['M','T','W','T','F','S','S'].map(x=>el('span',{class:'mute'},x)),...Array.from({length:cells},(_,i)=>{const d=new Date(y,m,i-lead+1,12),k=iso(d);
+  const b=el('button',{class:d.getMonth()===m?'':'out','aria-selected':k===day,'aria-label':d.toDateString(),onclick:()=>{day=k;plan=null;close();view('home')}});b.innerHTML=rings(days[k],d.getDate(),k>today);return b}));
+ const inMonth=Object.keys(days).filter(k=>k.startsWith(y+'-'+String(m+1).padStart(2,'0')));
+ const gym=inMonth.filter(k=>days[k].gym).length,score=inMonth.map(k=>scores(days[k])).filter(x=>x.length).map(x=>mean(x.map(a=>a[1])));
+ sheet('Calendar',el('div',{class:'row'},btn('‹',()=>move(-1),'round','Previous month'),el('b',{class:'grow',style:'text-align:center'},month.toLocaleDateString('en-GB',{month:'long',year:'numeric'})),btn('›',()=>move(1),'round','Next month')),grid,
+  el('div',{class:'chips mute',style:'margin-top:12px'},...[['#d98be8','Sleep'],['#d8d66a','Steps'],['#5ee0c0','Calories on target'],['var(--acc)','Dot: exercise']].map(([c,n])=>el('span',{},el('span',{style:'color:'+c},'● '),n))),
+  el('p',{},'This month: '+gym+' exercise days'+(score.length?', average score '+Math.round(mean(score))+'%':'')+'.'));
+}
+
 function render(){
  $('title').textContent=tab==='home'&&day!==today?'Day view':TITLES[tab];
  $('sub').textContent=new Date(day+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
@@ -315,7 +345,7 @@ function render(){
 }
 function view(v){tab=v;Object.keys(TITLES).forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav [data-v]').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));scrollTo(0,0);render()}
 document.querySelectorAll('nav [data-v]').forEach(b=>b.onclick=()=>view(b.dataset.v));
-$('gear').onclick=()=>view('set');$('coachbtn').onclick=()=>view('coach');
+$('gear').onclick=()=>view('set');$('calbtn').onclick=()=>{month=null;calendar()};$('coachbtn').onclick=()=>view('coach');
 $('fab').onclick=()=>{const h=new Date().getHours(),slot=h<11?'Breakfast':h<15?'Lunch':h<18?'Snacks':'Dinner';
  sheet('Quick add',btn('🍽 Log '+slot.toLowerCase(),()=>addSheet(slot),'pri wide'),btn('💧 Water +250 ml',()=>{save({water:(cur().water||0)+250});close();toast('Added 250 ml')},'wide'),btn('⚖️ Weight, steps, sleep',metricsSheet,'wide'),btn('📏 Body measurements',measureSheet,'wide'),btn('🏋️ Start workout',()=>{close();view('workout')},'wide'))};
 
@@ -349,12 +379,13 @@ $('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remi
 $('mailtest').onclick=()=>mail(true);
 $('exp').onclick=()=>{$('bk').value=JSON.stringify(days);$('bk').select();toast(document.execCommand('copy')?'Log copied':'Select the text and copy it')};
 $('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);if(!d||Array.isArray(d)||!Object.keys(d).every(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&d[k]&&typeof d[k]==='object'))throw 0;days={...days,...d};persist();render();toast('Restored')}catch(e){toast('That is not a backup from this app')}};
+let lastSync=Date.now();
 window.onHealth=r=>{
  if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer.':r.status==='denied'?'Not connected. Allow Dream Body in Health Connect settings.':'Could not read Health Connect.';return}
  let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
  persist();if(tab!=='workout'&&tab!=='set')render();$('hcmsg').textContent=n?'Synced '+n+' days.':'Connected, but no data found yet.';
 };
 $('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}window.Health?.sync()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>120000){lastSync=Date.now();window.Health?.sync()}});
 render();remind();window.Health?.sync();mail(false);
 </script></body></html>
