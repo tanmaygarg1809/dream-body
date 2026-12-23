@@ -1,13 +1,16 @@
 package com.dreambody.app;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -15,11 +18,14 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 
 public class MainActivity extends Activity {
     private static final int PICK_PHOTO = 1;
@@ -83,9 +89,38 @@ public class MainActivity extends Activity {
             public void remind(int day) {
                 runOnUiThread(() -> setReminder(day));
             }
+
+            @JavascriptInterface
+            public void askClaude(String text, String image) {
+                runOnUiThread(() -> openClaude(text, image));
+            }
         }, "Health");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    /** Hands a question, and optionally a photo, to the Claude app. */
+    private void openClaude(String text, String image) {
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("question", text));
+        Intent send = new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, text).setType("text/plain");
+        if (!image.isEmpty()) {
+            File file = new File(getCacheDir(), "share.jpg");
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                out.write(Base64.decode(image, Base64.DEFAULT));
+            } catch (IOException e) {
+                Toast.makeText(this, "Could not prepare the photo", Toast.LENGTH_LONG).show();
+                return;
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", file);
+            send.setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("photo", uri));
+        }
+        try {
+            startActivity(new Intent(send).setPackage("com.anthropic.claude"));
+        } catch (ActivityNotFoundException e) {
+            startActivity(Intent.createChooser(send, "Open with Claude"));
+        }
     }
 
     private void setReminder(int day) {

@@ -51,6 +51,8 @@ nav button[aria-selected=true],.seg button[aria-selected=true]{background:var(--
   <p><button class="pri" id="shoot">Take or choose a food photo</button><input type="file" accept="image/*" id="photo" hidden></p>
   <img id="prev" alt="Your food photo" hidden style="width:100%;border-radius:14px">
   <div id="est" class="mute" aria-live="polite"></div>
+  <p><button id="toapp">Send to Claude app (uses your subscription)</button></p>
+  <label>Paste Claude’s reply<textarea id="reply" rows="2"></textarea></label>
   <label>Food<input id="fn"></label>
   <div class="row"><label>kcal<input id="fk" type="number" inputmode="numeric" min="0"></label><label>Protein<input id="fp" type="number" inputmode="numeric" min="0"></label><label>Carbs<input id="fc" type="number" inputmode="numeric" min="0"></label><label>Fat<input id="ff" type="number" inputmode="numeric" min="0"></label></div>
   <p><button id="add">Add to the day</button></p>
@@ -73,7 +75,7 @@ nav button[aria-selected=true],.seg button[aria-selected=true]{background:var(--
 </section>
 
 <section id="v-coach" hidden>
- <div class="card"><h2>AI coach</h2><div class="mute">Uses your last 14 days. Sent to Google Gemini when you tap. Not medical advice.</div>
+ <div class="card"><h2>AI coach</h2><div class="mute">Uses your last 14 days. Sent to Claude when you tap. Not medical advice.</div>
   <p class="row"><button id="c-today">Plan my day</button><button id="c-week">Review my week</button></p>
   <label>Ask anything<textarea id="c-q" rows="3" placeholder="e.g. I slept 3 hours, should I train tonight?"></textarea></label>
   <p><button class="pri" id="c-ask">Ask coach</button></p>
@@ -98,9 +100,9 @@ nav button[aria-selected=true],.seg button[aria-selected=true]{background:var(--
   <div class="mute">Reads steps, sleep, heart rate and weight for the last 7 days. In Google Health, turn on sharing to Health Connect first. Synced values replace typed ones.</div>
   <p><button class="pri" id="hc">Connect and sync</button></p><div class="mute" id="hcmsg" aria-live="polite"></div>
  </div>
- <div class="card"><h2>Photo estimates</h2>
-  <div class="mute">Create a key at aistudio.google.com/apikey and paste it here. It stays on this phone. Photos and notes are sent to Google.</div>
-  <label>Gemini API key<input id="s-key" type="password" autocomplete="off"></label>
+ <div class="card"><h2>Claude</h2>
+  <div class="mute">Optional. With a Claude API key (console.anthropic.com) estimates and coaching happen inside the app. API use is billed separately from a Claude subscription. Without a key, use the Claude app buttons.</div>
+  <label>Claude API key<input id="s-key" type="password" autocomplete="off"></label>
   <label>Model<input id="s-model" autocomplete="off"></label>
  </div>
  <div class="card"><h2>Backup</h2>
@@ -117,8 +119,11 @@ const $=i=>document.getElementById(i);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-let cfg={kcal:1900,prot:130,goal:79,steps:5000,hours:7,water:2.5,key:'',model:'gemini-flash-latest',remind:1,email:'',mailurl:'',secret:'',...load('fitcfg',{})};
+let cfg={kcal:1900,prot:130,goal:79,steps:5000,hours:7,water:2.5,key:'',model:'claude-haiku-5-5',remind:1,email:'',mailurl:'',secret:'',...load('fitcfg',{})};
 let days=load('fitlog',{});
+// Drop settings saved by the earlier Google version.
+if(!cfg.model.startsWith('claude'))cfg.model='claude-haiku-5-5';
+if(cfg.key&&!cfg.key.startsWith('sk-ant'))cfg.key='';
 const F=['weight','steps','sleep','rhr','gym','sugar'];
 const PARTS=[['waist','Waist'],['chest','Chest'],['hips','Hips'],['neck','Neck'],['arm','Upper arm'],['thigh','Thigh']];
 $('day').value=iso(new Date());
@@ -207,12 +212,16 @@ $('add').onclick=()=>{const name=$('fn').value.trim(),kcal=Math.round(+$('fk').v
  if(!name||!(kcal>=0)||$('fk').value===''){$('est').textContent='Enter a food name and calories first.';return}
  save({meals:[...(cur().meals||[]),{slot:$('slot').value,name,kcal,protein:Math.round(+$('fp').value||0),carbs:Math.round(+$('fc').value||0),fat:Math.round(+$('ff').value||0)}]});
  ['fn','fk','fp','fc','ff','note'].forEach(i=>$(i).value='');$('photo').value='';$('prev').hidden=true;$('est').textContent='Added.'};
+$('toapp').onclick=async()=>{const f=$('photo').files[0];
+ if(!f){$('est').textContent='Take or choose a photo first.';return}
+ askApp(foodPrompt($('note').value),await shrink(f));$('est').textContent='Copy Claude’s reply, come back and paste it below. If the message box is empty, paste the question first.'};
+$('reply').oninput=()=>{if(!$('reply').value.trim())return;try{fill(readJson($('reply').value));$('reply').value=''}catch(e){$('est').textContent='Paste the whole reply, including the { } part.'}};
 $('shoot').onclick=()=>$('photo').click();
 let ctl;
 $('photo').onchange=async()=>{
  const f=$('photo').files[0];if(!f)return;
  $('prev').src=URL.createObjectURL(f);$('prev').hidden=false;
- if(!cfg.key){$('est').textContent='Add your Gemini API key in Settings for photo estimates, or type the food below.';return}
+ if(!cfg.key){$('est').textContent='Tap "Send to Claude app", copy its reply and paste it below. (With an API key in Settings, this happens automatically.)';return}
  ctl?.abort();ctl=new AbortController();const mine=ctl;
  ['fn','fk','fp','fc','ff'].forEach(i=>$(i).value='');$('est').textContent='Looking at your food…';
  const timer=setTimeout(()=>mine.abort(),60000);
@@ -230,33 +239,37 @@ async function shrink(file){
  c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
  return c.toDataURL('image/jpeg',.8).split(',')[1];
 }
-async function estimate(file,note,signal){
- const text='Estimate the food in this photo for a calorie log. Use UK portion sizes and allow for cooking oil. The note from the person: "'+note+'". Reply with only JSON: {"name":"short meal name","kcal":number,"protein":number,"carbs":number,"fat":number,"detail":"one sentence listing assumed portions"}. If there is no food, use kcal 0 and say so in detail.';
- const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',signal,
-  headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
-  body:JSON.stringify({contents:[{parts:[{text},{inline_data:{mime_type:'image/jpeg',data:await shrink(file)}}]}],generationConfig:{responseMimeType:'application/json'}})});
- if(!res.ok)throw new Error(res.status===429?'free limit reached, try later':res.status===400||res.status===403?'check your API key in Settings':res.status===404?'check the model name in Settings':'Google returned error '+res.status);
- const out=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
- try{return JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1))}catch(e){throw new Error('the answer could not be read')}
+async function claude(content,signal,system){
+ const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal,
+  headers:{'content-type':'application/json','x-api-key':cfg.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+  body:JSON.stringify({model:cfg.model,max_tokens:4000,...(system?{system}:{}),messages:[{role:'user',content}]})});
+ if(!res.ok)throw new Error(res.status===429?'too many requests, try later':res.status===401||res.status===403?'check your API key in Settings':res.status===404?'check the model name in Settings':res.status===400?'Claude rejected the request, check your API credit':'Claude returned error '+res.status);
+ return ((await res.json()).content||[]).filter(p=>p.type==='text').map(p=>p.text).join('');
 }
-
+const foodPrompt=note=>'Estimate the food in this photo for a calorie log. Use UK portion sizes and allow for cooking oil. The note from the person: "'+note+'". Reply with only JSON: {"name":"short meal name","kcal":number,"protein":number,"carbs":number,"fat":number,"detail":"one sentence listing assumed portions"}. If there is no food, use kcal 0 and say so in detail.';
+function readJson(out){try{return JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1))}catch(e){throw new Error('the answer could not be read')}}
+async function estimate(file,note,signal){
+ return readJson(await claude([{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await shrink(file)}},{type:'text',text:foodPrompt(note)}],signal));
+}
+function fill(r){$('fn').value=String(r.name||'');['fk:kcal','fp:protein','fc:carbs','ff:fat'].forEach(x=>{const [i,k]=x.split(':');$(i).value=Math.round(+r[k]||0)});
+ $('est').textContent='Estimate only: '+String(r.detail||'')+' Correct the numbers, then tap Add.'}
 
 // Last n days as compact data for the coach and the email.
 function recent(n){const out={};for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=iso(d),x=days[k];if(!x)continue;
  const {meals,stages,hrSeries,hr,hrAt,...rest}=x;out[k]={...rest,...(meals?.length?{kcal:sum(meals,'kcal'),protein:sum(meals,'protein'),foods:meals.map(v=>v.name).slice(0,8)}:{})}}return out}
+const coachRules=()=>{return 'You are a supportive fitness coach for an adult beginner. Plan: gym on two evenings and one weekend day (Gym A: leg press, chest press, lat pulldown, dumbbell Romanian deadlift, plank. Gym B: squat to bench, shoulder press, seated row, leg curl, glute bridge), walking on other days, short sessions after bad nights. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Be short, specific and plain, no markdown. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero.';};
+const coachText=q=>'Today is '+iso(new Date())+'. My log: '+JSON.stringify(recent(14))+'\n\n'+q;
 async function coach(question){
- if(!cfg.key){$('c-a').textContent='Add your Gemini API key in Settings first.';return}
+ if(!cfg.key){askApp(coachRules()+'\n\n'+coachText(question));$('c-a').textContent='Opening the Claude app. If the message box is empty, paste: it is on your clipboard.';return}
  const btns=['c-today','c-week','c-ask'].map($);btns.forEach(b=>b.disabled=true);$('c-a').textContent='Thinking…';
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),60000);
- const rules='You are a supportive fitness coach for an adult beginner. Plan: gym on two evenings and one weekend day (Gym A: leg press, chest press, lat pulldown, dumbbell Romanian deadlift, plank. Gym B: squat to bench, shoulder press, seated row, leg curl, glute bridge), walking on other days, short sessions after bad nights. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Be short, specific and plain, no markdown. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero.';
- try{
-  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
-   body:JSON.stringify({systemInstruction:{parts:[{text:rules}]},contents:[{parts:[{text:'Today is '+iso(new Date())+'. My log: '+JSON.stringify(recent(14))+'\n\n'+question}]}]})});
-  if(!res.ok)throw new Error(res.status===429?'free limit reached, try later':'check your key and model in Settings (error '+res.status+')');
-  const t=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
-  $('c-a').textContent=t||'No answer. Try asking again.';
- }catch(e){$('c-a').textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message)+'.'}
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),90000);
+ try{$('c-a').textContent=await claude(coachText(question),ctl.signal,coachRules())||'No answer. Try asking again.'}
+ catch(e){$('c-a').textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message)+'.'}
  finally{clearTimeout(timer);btns.forEach(b=>b.disabled=false)}
+}
+function askApp(text,image){
+ if(window.Health?.askClaude)Health.askClaude(text,image||'');
+ else navigator.clipboard?.writeText(text).catch(()=>{});
 }
 $('c-today').onclick=()=>coach('Give me my plan for today: training, steps, and meal ideas (I eat chicken, vegetables, eggs and dairy).');
 $('c-week').onclick=()=>coach('Review my last 7 days: what went well, what to change, and three actions for next week.');
@@ -277,7 +290,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)mail(false)
 mail(false);
 
 ['kcal','prot','goal','steps','hours','water','key','model','email','mailurl','secret'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
- cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||'gemini-flash-latest':+v>0?+v:cfg[k];e.value=cfg[k];keep();render()}});
+ cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||'claude-haiku-5-5':+v>0?+v:cfg[k];e.value=cfg[k];keep();render()}});
 const remind=()=>window.Health?.remind?.(+cfg.remind);
 $('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remind').value;keep();remind()};
 remind();

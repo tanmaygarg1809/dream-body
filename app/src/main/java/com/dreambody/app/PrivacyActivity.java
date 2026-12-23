@@ -15,8 +15,8 @@ public class PrivacyActivity extends Activity {
         text.setTextSize(18);
         text.setText("Dream Body reads your steps, sleep, heart rate and weight to show them "
                 + "in your log. They are stored on this phone. "
-                + "If you use the AI coach, your recent log is sent to Google Gemini. If you set up the weekly email, "
-                + "it is sent to your own Google script. Food photos go to Gemini when you ask for an estimate.");
+                + "If you use the AI coach, your recent log is sent to Claude. If you set up the weekly email, "
+                + "it is sent to your own Google script. Food photos go to Claude when you ask for an estimate.");
         setContentView(text);
     }
 }

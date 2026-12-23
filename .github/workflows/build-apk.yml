@@ -18,11 +18,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      # Reuse one signing key so a new APK can install over the old one.
+      # One signing key for every build, or Android refuses to update the app.
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
+          path: signing
+          key: signing-key-v2
+      - name: Create the signing key on first run
+        run: |
+          mkdir -p signing
+          test -f signing/app.keystore || keytool -genkeypair -keystore signing/app.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Dream Body"
       - run: gradle :app:assembleDebug --no-daemon
       - name: Publish release
         env:
