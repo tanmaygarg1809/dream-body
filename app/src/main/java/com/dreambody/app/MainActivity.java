@@ -1,6 +1,8 @@
 package com.dreambody.app;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -15,6 +17,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
@@ -84,9 +87,40 @@ public class MainActivity extends Activity {
             public void remind(int day) {
                 runOnUiThread(() -> setReminder(day));
             }
+
+            @JavascriptInterface
+            public String takeWater() {
+                return WaterWidget.take(MainActivity.this);
+            }
+
+            @JavascriptInterface
+            public void setWater(String day, int ml, int goal) {
+                WaterWidget.set(MainActivity.this, day, ml, goal);
+            }
+
+            @JavascriptInterface
+            public void addWidget() {
+                runOnUiThread(() -> pinWidget());
+            }
         }, "Health");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    private void pinWidget() {
+        AppWidgetManager manager = AppWidgetManager.getInstance(this);
+        if (manager.isRequestPinAppWidgetSupported()) {
+            manager.requestPinAppWidget(new ComponentName(this, WaterWidget.class), null, null);
+        } else {
+            Toast.makeText(this, "Long-press your home screen, choose Widgets, then Dream Body", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Copies glasses tapped on the widget into the app's log. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.pullWater && window.pullWater()", null);
     }
 
     private void setReminder(int day) {

@@ -76,6 +76,7 @@ section{animation:in .2s}
  <div class="card"><h2>Google AI</h2><div class="mute">Create a key at aistudio.google.com/apikey. It stays on this phone. Photos, food text and coach questions are sent to Google.</div>
   <label>Gemini API key<input id="s-key" type="password" autocomplete="off"></label><label>Model<input id="s-model" autocomplete="off"></label>
   <button class="pri wide" id="keytest">Test key</button><div class="mute" id="keymsg" aria-live="polite"></div></div>
+ <div class="card"><h2>Water widget</h2><div class="mute">Add a glass from your home screen without opening the app.</div><button class="pri wide" id="addwidget">Add water widget</button></div>
  <div class="card"><h2>Health Connect</h2><div class="mute">In Google Health or your ring’s app (such as FITTR HART), turn on sharing to Health Connect, then connect here. Reads the last 30 days.</div><button class="pri wide" id="hc">Connect and sync</button><div class="mute" id="hcmsg" aria-live="polite"></div></div>
  <div class="card"><h2>Measurement reminder</h2><label>Day (about 10am)<select id="s-remind"><option value="0">Off</option><option value="1">Sunday</option><option value="2">Monday</option><option value="3">Tuesday</option><option value="4">Wednesday</option><option value="5">Thursday</option><option value="6">Friday</option><option value="7">Saturday</option></select></label></div>
  <div class="card"><h2>Weekly email</h2><div class="mute">One-time setup is described in the README on GitHub.</div>
@@ -101,9 +102,9 @@ const btn=(text,fn,cls='',label)=>el('button',{class:cls,onclick:fn,...(label?{'
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const ago=i=>{const d=new Date();d.setDate(d.getDate()-i);return d};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-const DEFAULT_MODEL='gemini-flash-latest';
+const DEFAULT_MODEL='gemini-3.5-flash-lite',BACKUP_MODEL='gemini-3.8-flash';
 let cfg={kcal:1900,prot:130,carbs:200,fat:60,goal:79,height:178,steps:5000,hours:7,water:2.5,key:'',model:DEFAULT_MODEL,remind:1,email:'',mailurl:'',secret:'',...load('fitcfg',{})};
-if(!cfg.model.startsWith('gemini'))cfg.model=DEFAULT_MODEL;
+if(!cfg.model.startsWith('gemini')||cfg.model==='gemini-flash-latest')cfg.model=DEFAULT_MODEL;
 if(cfg.key.startsWith('sk-ant'))cfg.key='';
 let days=load('fitlog',{}),day=iso(new Date()),today=day,tab='home';
 const cur=()=>days[day]||{};
@@ -112,9 +113,14 @@ const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
 const num=v=>Math.round(v).toLocaleString('en-GB');
 const hm=h=>Math.floor(Math.round(h*60)/60)+'h '+Math.round(h*60)%60+'m';
 let toastTimer;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2600)}
-function persist(){try{localStorage.setItem('fitlog',JSON.stringify(days));return true}catch(e){toast('Could not save. Storage may be full.');return false}}
+function persist(){try{localStorage.setItem('fitlog',JSON.stringify(days));pushWater();return true}catch(e){toast('Could not save. Storage may be full.');return false}}
 function save(patch,quiet){days[day]={...days[day],...patch};persist();if(!quiet)render()}
-const keep=()=>localStorage.setItem('fitcfg',JSON.stringify(cfg));
+const keep=()=>{localStorage.setItem('fitcfg',JSON.stringify(cfg));pushWater()};
+/* home screen water widget: send it today's figure, and collect the glasses tapped on it */
+function pushWater(){const k=iso(new Date());window.Health?.setWater?.(k,Math.round(days[k]?.water||0),Math.round(cfg.water*1000))}
+window.pullWater=()=>{const taps=Object.entries(JSON.parse(window.Health?.takeWater?.()||'{}'));
+ for(const [k,ml] of taps)days[k]={...days[k],water:Math.max(0,(days[k]?.water||0)+ml)};
+ if(taps.length){persist();if($('sheet').hidden&&tab!=='set'&&tab!=='workout')render()}else pushWater()};
 const bar=(v,max,color)=>div('bar',el('i',{style:'width:'+Math.min(100,max?v/max*100:0)+'%'+(color?';background:'+color:'')}));
 const card=(title,onclick,...k)=>el('div',{class:'card'+(onclick?' tap':''),...(onclick?{onclick}:{})},title?el('h2',{},title):null,...k);
 const big=(v,small)=>div('big',String(v),el('small',{},' '+small));
@@ -210,18 +216,28 @@ function review(slot,x,detail){
 }
 
 /* Google AI */
+/* Each model gets 40 seconds; a slow, busy or missing one hands over to the backup. */
 async function gemini(parts,signal,system,json,model=cfg.model){
- const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
-  body:JSON.stringify({...(system?{systemInstruction:{parts:[{text:system}]}}:{}),contents:[{parts}],...(json?{generationConfig:{responseMimeType:'application/json'}}:{})})});
- if(res.status===404&&model!=='gemini-3.8-flash')return gemini(parts,signal,system,json,'gemini-3.8-flash');
- if(!res.ok){const why=(await res.json().catch(()=>({}))).error?.message;throw new Error(res.status===429?'free limit reached, try later':why?why.slice(0,140):'Google returned error '+res.status)}
- const t=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');if(!t)throw new Error('no answer came back');return t;
+ const c=new AbortController(),stop=()=>c.abort();let slow=false;
+ const timer=setTimeout(()=>{slow=true;c.abort()},40000);signal?.addEventListener('abort',stop);
+ const backup=model!==BACKUP_MODEL&&(()=>gemini(parts,signal,system,json,BACKUP_MODEL));
+ try{
+  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
+   body:JSON.stringify({...(system?{systemInstruction:{parts:[{text:system}]}}:{}),contents:[{parts}],...(json?{generationConfig:{responseMimeType:'application/json'}}:{})})});
+  if([404,500,503].includes(res.status)&&backup)return await backup();
+  if(!res.ok){const why=(await res.json().catch(()=>({}))).error?.message;throw new Error(res.status+': '+(res.status===429?'free limit reached, try later':why?why.slice(0,140):'Google returned an error'))}
+  const out=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');if(!out)throw new Error('no answer came back');return out;
+ }catch(e){
+  if(slow){if(backup&&!signal?.aborted)return await backup();throw new Error('Google did not answer. Try mobile data instead of Wi-Fi, and turn off any VPN or ad blocker.')}
+  if(e instanceof TypeError)throw new Error('could not reach Google. Check your internet, VPN or ad blocker.');
+  throw e;
+ }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
 }
 async function shrink(file){const img=await createImageBitmap(file),s=Math.min(1,1024/Math.max(img.width,img.height)),c=el('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.8).split(',')[1]}
 async function ask(slot,file){
  const {status,q}=draft;
  if(!cfg.key){status.textContent='Add your Gemini API key in Settings (⚙), or pick a common food below.';return}
- ctl?.abort();const mine=ctl=new AbortController(),timer=setTimeout(()=>mine.abort(),60000);status.textContent='Estimating…';
+ ctl?.abort();const mine=ctl=new AbortController(),timer=setTimeout(()=>mine.abort(),90000);status.textContent='Estimating…';
  try{
   const text='Estimate this food for a calorie log. Use UK portion sizes and allow for cooking oil. '+(file?'Extra note: "':'The food: "')+q.value+'". Reply with only JSON: {"name":"short meal name","kcal":number,"protein":number,"carbs":number,"fat":number,"detail":"one sentence listing assumed portions"}. If it is not food, use kcal 0 and say so in detail.';
   const parts=[{text}];if(file)parts.push({inline_data:{mime_type:'image/jpeg',data:await shrink(file)}});
@@ -303,7 +319,7 @@ async function coach(question){
  const say=(t,me)=>{const m=div('msg'+(me?' me':''),t);$('chat').append(m);m.scrollIntoView({block:'nearest'});return m};
  say(question,true);if(!cfg.key)return void say('Add your Gemini API key in Settings (⚙) to chat.');
  const reply=say('Thinking…'),btns=['c-today','c-week','c-meal','c-ask'].map($);btns.forEach(b=>b.disabled=true);
- const c=new AbortController(),timer=setTimeout(()=>c.abort(),60000);
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),90000);
  const rules='You are a supportive fitness coach for an adult beginner. Plan: gym on two evenings and one weekend day (Gym A and Gym B), walking on other days, short sessions after bad nights. Diet includes chicken, vegetables, eggs and dairy. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Be short, specific and plain, no markdown. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero. Today is '+iso(new Date())+'. Log: '+JSON.stringify(recent(14));
  try{const a=await gemini([{text:history.slice(-6).join('\n')+'\nMe: '+question}],c.signal,rules);reply.textContent=a;history.push('Me: '+question,'Coach: '+a)}
  catch(e){reply.textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message)}
@@ -386,8 +402,8 @@ $('calcbtn').onclick=()=>{
 /* settings */
 ['kcal','prot','carbs','fat','goal','height','steps','hours','water','key','model','email','mailurl','secret'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
  cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||DEFAULT_MODEL:+v>0?+v:cfg[k];e.value=cfg[k];keep();toast('Saved')}});
-$('keytest').onclick=async()=>{cfg.key=$('s-key').value.trim();keep();if(!cfg.key)return void($('keymsg').textContent='Paste your key first.');$('keymsg').textContent='Testing…';
- try{await gemini([{text:'Reply with the word ok'}],AbortSignal.timeout(30000));$('keymsg').textContent='Your key works.'}catch(e){$('keymsg').textContent='It did not work: '+e.message}};
+$('keytest').onclick=async()=>{cfg.key=$('s-key').value.trim();keep();if(!cfg.key)return void($('keymsg').textContent='Paste your key first.');$('keymsg').textContent='Testing… this can take a minute.';
+ try{await gemini([{text:'Reply with the word ok'}],AbortSignal.timeout(90000));$('keymsg').textContent='Your key works.'}catch(e){$('keymsg').textContent='It did not work: '+e.message}};
 const remind=()=>window.Health?.remind?.(+cfg.remind);
 $('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remind').value;keep();remind()};
 $('mailtest').onclick=()=>mail(true);
@@ -399,7 +415,8 @@ window.onHealth=r=>{
  let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
  persist();if(tab!=='workout'&&tab!=='set')render();$('hcmsg').textContent=n?'Synced '+n+' days.':'Connected, but no data found yet.';
 };
+$('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else toast('Only works in the Android app')};
 $('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>120000){lastSync=Date.now();window.Health?.sync()}});
-render();remind();window.Health?.sync();mail(false);
+window.pullWater();render();remind();window.Health?.sync();mail(false);
 </script></body></html>

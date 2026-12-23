@@ -37,3 +37,7 @@ Never commit the URL, secret or key here. The email arrives Sundays about 7pm, u
 ## Updating
 
 Versions 1 to 3 used a different signing key each time. Copy your log from Settings, uninstall once, install the new APK and restore.
+
+## Water widget
+
+Open Settings and tap **Add water widget**, or long-press the home screen, choose Widgets and pick Dream Body. Tap **+250** to log a glass.

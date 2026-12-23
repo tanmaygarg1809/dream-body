@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="10dp">
+    <LinearLayout
+        android:id="@+id/info"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="💧 Water" android:textColor="#9AA0A6" android:textSize="12sp" />
+        <TextView android:id="@+id/amount" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" />
+    </LinearLayout>
+    <TextView android:id="@+id/remove" android:layout_width="40dp" android:layout_height="48dp"
+        android:gravity="center" android:text="−" android:contentDescription="Remove one glass"
+        android:textColor="#9AA0A6" android:textSize="22sp" />
+    <TextView android:id="@+id/add" android:layout_width="64dp" android:layout_height="48dp"
+        android:gravity="center" android:background="@drawable/widget_button" android:text="+250"
+        android:contentDescription="Add a glass of water" android:textColor="#0F1113"
+        android:textSize="16sp" android:textStyle="bold" />
+</LinearLayout>
