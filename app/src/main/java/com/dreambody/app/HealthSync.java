@@ -84,6 +84,10 @@ final class HealthSync {
             "android.permission.health.READ_FLOORS_CLIMBED",
     };
     private static final int HISTORY = 5;
+    // Names for PERMISSIONS, in the same order, to tell the person what is switched off.
+    private static final String[] NAMES = {"steps", "sleep", "resting heart rate", "weight", "heart rate", "past data",
+            "heart rate variability", "blood oxygen", "breathing rate", "body fat", "VO2 max", "blood pressure",
+            "blood glucose", "body temperature", "distance", "total calories", "active calories", "exercise", "floors"};
     private static final int ALL_YEARS = 10;
     // Stage detail is only kept for about a year, to stay within the app's storage.
     private static final int STAGE_DAYS = 400;
@@ -96,6 +100,7 @@ final class HealthSync {
     private int waiting = 18;
     private boolean failed;
     private boolean history;
+    private final JSONArray denied = new JSONArray();
 
     static boolean hasAny(Context context) {
         for (int i = 0; i < PERMISSIONS.length; i++) {
@@ -130,6 +135,9 @@ final class HealthSync {
         ZoneId zone = ZoneId.systemDefault();
         LocalDate today = LocalDate.now(zone);
         history = allowed(context, HISTORY);
+        for (int i = 0; i < PERMISSIONS.length; i++) {
+            if (!allowed(context, i)) denied.put(NAMES[i]);
+        }
         LocalDate first = history ? today.minusYears(ALL_YEARS) : today.minusDays(29);
         Instant start = first.atStartOfDay(zone).toInstant();
         Instant end = today.plusDays(1).atStartOfDay(zone).toInstant();
@@ -437,6 +445,7 @@ final class HealthSync {
         put(result, "status", "ok");
         put(result, "failed", failed);
         put(result, "history", history);
+        put(result, "denied", denied);
         put(result, "days", days);
         done.accept(result.toString());
     }

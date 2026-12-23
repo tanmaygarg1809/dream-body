@@ -115,12 +115,31 @@ public class MainActivity extends Activity {
             }
 
             @JavascriptInterface
+            public void openHealth() {
+                runOnUiThread(() -> healthSettings());
+            }
+
+            @JavascriptInterface
             public void addWidget() {
                 runOnUiThread(() -> pinWidget());
             }
         }, "Health");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    /** Health Connect's own screen for this app, where each kind of data can be switched on. */
+    private void healthSettings() {
+        try {
+            startActivity(new Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
+                    .putExtra(Intent.EXTRA_PACKAGE_NAME, getPackageName()));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            try {
+                startActivity(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS"));
+            } catch (ActivityNotFoundException | SecurityException missing) {
+                Toast.makeText(this, "Open Settings and search for Health Connect", Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void pinWidget() {

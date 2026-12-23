@@ -36,6 +36,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:10px 0;font-size:10px;text-align:center;line-height:1.3}.week div{padding:6px 1px;border-radius:8px;background:var(--in)}.week b{display:block;font-size:11px}.week [aria-current=true]{outline:2px solid var(--acc)}
 .fold summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer}.fold summary::-webkit-details-marker{display:none}.fold summary h2{margin:0}
 .fold summary::after{content:'▾';color:var(--mute);font-size:18px}.fold[open] summary::after{content:'▴'}.fold[open] summary{margin-bottom:8px}.fold:not([open]){padding-bottom:16px}
+#strip button.now,#strip button.now b{color:var(--gold)}#strip button.now{border-color:var(--gold)}#strip button.now[aria-selected=true]{background:var(--gold);color:#0f1113}#strip button.now[aria-selected=true] b{color:#0f1113}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -85,7 +86,7 @@ section{animation:in .2s}
   <label>Gemini API key<input id="s-key" type="password" autocomplete="off"></label><label>Model<input id="s-model" autocomplete="off"></label>
   <button class="pri wide" id="keytest">Test key</button><div class="mute" id="keymsg" aria-live="polite"></div></div>
  <div class="card"><h2>Water widget</h2><div class="mute">Add a glass from your home screen without opening the app.</div><button class="pri wide" id="addwidget">Add water widget</button></div>
- <div class="card"><h2>Health Connect</h2><div class="mute">In Google Health or your ring’s app (such as FITTR HART), turn on sharing to Health Connect, then connect here. Allow access to past data when asked, to bring in your history.</div><button class="pri wide" id="hc">Connect and sync</button><div class="mute" id="hcmsg" aria-live="polite"></div></div>
+ <div class="card"><h2>Health Connect</h2><div class="mute">In Google Health or your ring’s app (such as FITTR HART), turn on sharing to Health Connect, then connect here. Allow access to past data when asked, to bring in your history.</div><button class="pri wide" id="hc">Connect and sync</button><button class="wide" id="hcperm">Choose what Dream Body can read</button><div class="mute" id="hcmsg" aria-live="polite"></div></div>
  <div class="card"><h2>Measurement reminder</h2><label>Day (about 10am)<select id="s-remind"><option value="0">Off</option><option value="1">Sunday</option><option value="2">Monday</option><option value="3">Tuesday</option><option value="4">Wednesday</option><option value="5">Thursday</option><option value="6">Friday</option><option value="7">Saturday</option></select></label></div>
  <div class="card"><h2>Weekly email</h2><div class="mute">One-time setup is described in the README on GitHub.</div>
   <label>Your email<input id="s-email" type="email"></label><label>Script web app URL<input id="s-mailurl"></label><label>Secret word<input id="s-secret" type="password"></label>
@@ -179,7 +180,8 @@ const when=k=>k===day?'':new Date(k+'T12:00').toLocaleDateString('en-GB',{day:'n
 function vitalCard(){
  const have=VITALS.filter(v=>v[0]!=='rhr').map(v=>[v,latest(v[0])]).filter(a=>a[1]);
  if(!have.length)return null;
- return card('From your health app',null,div('two',...have.map(([[f,n,u],[v,k]])=>el('div',{class:'mini tap',onclick:()=>vitalSheet(f,n,u)},el('h2',{},n),el('b',{},(typeof v==='number'?v.toLocaleString('en-GB'):v)+(u?' '+u:'')),el('span',{class:'mute'},when(k))))));
+ return card('From your health app',null,div('two',...have.map(([[f,n,u],[v,k]])=>el('div',{class:'mini tap',onclick:()=>vitalSheet(f,n,u)},el('h2',{},n),el('b',{},(typeof v==='number'?v.toLocaleString('en-GB'):v)+(u?' '+u:'')),el('span',{class:'mute'},when(k)))),
+  ...[['hrv','HRV'],['spo2','Blood oxygen']].filter(([f])=>!latest(f)).map(([f,n])=>el('div',{class:'mini tap',onclick:()=>vitalSheet(f,n,'')},el('h2',{},n),el('b',{},'–'),el('span',{class:'mute'},'not shared yet')))));
 }
 const syncNow=()=>{close();if(window.Health){toast('Syncing…');Health.connect()}else toast('Only works in the Android app')};
 function vitalSheet(f,name,unit){
@@ -471,7 +473,7 @@ let stripDay='';
 function strip(){
  const box=$('strip'),was=box.scrollLeft;
  // 90 days back and 7 ahead; swipe to move.
- box.replaceChildren(...Array.from({length:98},(_,n)=>{const d=ago(90-n),k=iso(d);return el('button',{'aria-selected':k===day,'data-day':k,onclick:()=>{day=k;plan=null;render()}},d.toLocaleDateString('en-GB',{weekday:'short'}),el('b',{},String(d.getDate())),d.getDate()===1?d.toLocaleDateString('en-GB',{month:'short'}):null)}));
+ box.replaceChildren(...Array.from({length:98},(_,n)=>{const d=ago(90-n),k=iso(d);return el('button',{'aria-selected':k===day,'data-day':k,class:k===today?'now':'',onclick:()=>{day=k;plan=null;render()}},d.toLocaleDateString('en-GB',{weekday:'short'}),el('b',{},String(d.getDate())),k===today?'Today':d.getDate()===1?d.toLocaleDateString('en-GB',{month:'short'}):null)}));
  const sel=box.querySelector('[aria-selected=true]');
  if(box.hidden)return;
  if(stripDay!==day&&sel){box.scrollLeft=sel.offsetLeft-(box.clientWidth-sel.offsetWidth)/2;stripDay=day}else box.scrollLeft=was;
@@ -566,7 +568,7 @@ window.onHealth=r=>{
  persist();if(tab!=='workout'&&tab!=='set')render();/* say what arrived, so a gap can be traced to the app that records it */
  const has=f=>Object.values(r.days).filter(d=>d[f]!==undefined).length;
  const first=Object.keys(r.days).filter(k=>Object.keys(r.days[k]).length).sort()[0];
- $('hcmsg').textContent=(n?'Found data on '+n+' days, since '+new Date(first+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+VITALS.filter(v=>v[0]!=='rhr'&&has(v[0])).map(v=>', '+v[1].toLowerCase()+': '+has(v[0])).join('')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':'')+(r.history===false?' Only the last 30 days: to get everything, allow access to past data for Dream Body in Health Connect settings.':'');
+ $('hcmsg').textContent=(n?'Found data on '+n+' days, since '+new Date(first+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+VITALS.filter(v=>v[0]!=='rhr'&&has(v[0])).map(v=>', '+v[1].toLowerCase()+': '+has(v[0])).join('')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':'')+(r.denied?.length?' Switched off for Dream Body: '+r.denied.join(', ')+'.':'')+(r.denied&&!r.denied.includes('heart rate variability')&&!has('hrv')?' HRV is allowed, but no app has shared any.':'')+(r.denied&&!r.denied.includes('blood oxygen')&&!has('spo2')?' Blood oxygen is allowed, but no app has shared any (Google Health does not share it).':'')+(r.history===false?' Only the last 30 days: to get everything, allow access to past data for Dream Body in Health Connect settings.':'');
 };
 $('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else toast('Only works in the Android app')};
 /* start again: nothing is removed until the second, clearly labelled tap */
@@ -581,6 +583,7 @@ function resetSheet(){
   btn('Delete everything',()=>confirm('Delete everything?','Your whole log and all settings, including your Gemini key and email setup, will be deleted.',true),'wide'));
 }
 $('reset').onclick=resetSheet;
+$('hcperm').onclick=()=>{if(window.Health?.openHealth)Health.openHealth();else toast('Only works in the Android app')};
 $('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>900000){lastSync=Date.now();window.Health?.sync()}});
 window.pullWater();render();remind();window.Health?.sync();mail(false);
