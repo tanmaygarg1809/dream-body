@@ -181,11 +181,13 @@ function vitalCard(){
  if(!have.length)return null;
  return card('From your health app',null,div('two',...have.map(([[f,n,u],[v,k]])=>el('div',{class:'mini tap',onclick:()=>vitalSheet(f,n,u)},el('h2',{},n),el('b',{},(typeof v==='number'?v.toLocaleString('en-GB'):v)+(u?' '+u:'')),el('span',{class:'mute'},when(k))))));
 }
+const syncNow=()=>{close();if(window.Health){toast('Syncing…');Health.connect()}else toast('Only works in the Android app')};
 function vitalSheet(f,name,unit){
  const list=Object.keys(days).filter(k=>days[k][f]!==undefined).sort().reverse(),nums=list.slice(0,30).map(k=>+days[k][f]).filter(v=>!Number.isNaN(v)).reverse(),lo=Math.min(...nums),range=Math.max(...nums)-lo||1;
  sheet(name,
   nums.length>1?html('chart','<svg viewBox="0 0 320 90" role="img" aria-label="Trend of the last readings"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="'+nums.map((v,i)=>(6+i/(nums.length-1)*308)+','+(80-(v-lo)/range*70)).join(' ')+'"/></svg>'):null,
   nums.length>1?div('mute','Last '+nums.length+' readings: lowest '+lo+', highest '+Math.max(...nums)+', average '+(Math.round(mean(nums)*10)/10)+(unit?' '+unit:'')):null,
+  list.length?null:el('p',{},'No readings yet. Check that your health app shares this with Health Connect.'),btn('Sync from Health Connect',syncNow,'wide'),
   ...list.slice(0,60).map(k=>el('div',{class:'row'},div('grow mute',new Date(k+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),el('b',{},days[k][f]+(unit?' '+unit:'')))));
 }
 function home(){
@@ -196,7 +198,7 @@ function home(){
  stages.forEach(([m,t])=>{const [n,c]=names[t]||['Asleep','#8b7fe0'];by[n]={m:(by[n]?.m||0)+m,c}});
  const series=d.hrSeries||[],lo=Math.min(...series),range=Math.max(...series)-lo||1;
  fill($('v-home'),
-  div('three',mini('Steps',+d.steps?num(d.steps):'–','of '+num(cfg.steps),metricsSheet),el('div',{class:'mini'},el('h2',{},'Water'),el('b',{},((d.water||0)/1000).toFixed(2)+' L'),el('div',{class:'step'},btn('−',()=>water(-250),'','Remove 250 ml of water'),btn('+',()=>water(250),'pri','Add 250 ml of water'))),mini('Weight',+d.weight?d.weight+' kg':'–',+d.weight?'today':'tap to log',metricsSheet)),
+  div('three',mini('Steps',+d.steps?num(d.steps):'–','of '+num(cfg.steps),()=>vitalSheet('steps','Steps','')),el('div',{class:'mini'},el('h2',{},'Water'),el('b',{},((d.water||0)/1000).toFixed(2)+' L'),el('div',{class:'step'},btn('−',()=>water(-250),'','Remove 250 ml of water'),btn('+',()=>water(250),'pri','Add 250 ml of water'))),mini('Weight',+d.weight?d.weight+' kg':'–',+d.weight?'today':'tap to log',metricsSheet)),
   card('Nutrition',()=>view('food'),div('row',div('grow',big(num(k),'kcal eaten')),btn('📷 Snap food',e=>{e.stopPropagation();snap()},'pri')),div('mute',k>cfg.kcal?num(k-cfg.kcal)+' over target':num(cfg.kcal-k)+' kcal left'),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:10px'},n+' '+num(sum(d.meals,f))+'/'+t+'g',bar(sum(d.meals,f),t,'var(--gold)'))))),
   nudge(d,k),
@@ -206,7 +208,7 @@ function home(){
   card('Sleep · tap for day, week, month',()=>{sleepTab='Day';sleepSheet()},big(+d.sleep?hm(+d.sleep):'–',+d.sleep?'':'no data yet'),stages.length?div('stage',...stages.map(([m,t])=>el('i',{style:'width:'+m/total*100+'%;background:'+(names[t]||[0,'#8b7fe0'])[1]}))):null,
    div('chips mute',...Object.entries(by).map(([n,v])=>el('span',{},el('span',{style:'color:'+v.c},'● '),n+' '+hm(v.m/60)))),+d.sleep&&d.sleep<6?el('div',{style:'color:var(--warn);margin-top:6px'},'Short night. Keep today’s session light.'):null),
   vitalCard(),
-  card('Heart rate',metricsSheet,div('row',div('grow',big(d.hr||'–','bpm'),div('mute',(d.hrAt?'At '+d.hrAt+'. ':'')+(d.rhr?'Resting '+d.rhr:''))),
+  card('Heart rate',()=>vitalSheet('rhr','Resting heart rate','bpm'),div('row',div('grow',big(d.hr||'–','bpm'),div('mute',(d.hrAt?'At '+d.hrAt+'. ':'')+(d.rhr?'Resting '+d.rhr:''))),
     series.length>1?html('','<svg width="140" height="50" viewBox="0 0 120 50" aria-hidden="true"><polyline fill="none" stroke="var(--red)" stroke-width="2" points="'+series.map((y,i)=>(2+i/(series.length-1)*116)+','+(46-(y-lo)/range*42)).join(' ')+'"/></svg>'):null)),
   w?card('Body mass index',()=>view('progress'),div('row',div('grow',big(bmi.toFixed(1),'BMI')),el('b',{style:'color:'+(bmi<25?'var(--acc)':bmi<30?'var(--warn)':'var(--red)')},bmi<18.5?'Underweight':bmi<25?'Healthy range':bmi<30?'Overweight':'Obese range')),bar(bmi-15,25,bmi<25?'':bmi<30?'var(--warn)':'var(--red)')):null,
   card('Habits',null,div('mute','Sugary drinks today'),el('div',{class:'chips',style:'margin-top:8px'},...['None','Had some'].map(v=>el('button',{'aria-selected':d.sugar===v,onclick:()=>save({sugar:v})},v)))));
@@ -236,7 +238,7 @@ function sleepSheet(){
     ...PHASES.map((p,i)=>{const m=minutes(st,i);return m?div('row',el('span',{style:'color:'+p[1]},'●'),div('grow',p[0]),el('b',{},hm(m/60)),el('span',{class:'mute'},Math.round(m/total*100)+'%')):''}),
     el('div',{class:'three'},stat('Wake-ups',String(wakes(st))),stat('Awake',hm(minutes(st,0)/60)),stat('Efficiency',Math.round((total-minutes(st,0))/total*100)+'%')));
   }else if(+d.sleep)out.push(div('mute','Stages appear when your tracker shares them through Health Connect.'));
-  out.push(btn('Edit hours',metricsSheet,'wide'));
+  if(!+d.sleep)out.push(btn('Sync from Health Connect',syncNow,'wide'));
  }else{
   const list=Array.from({length:step},(_,n)=>{const x=shift(n+1-step);return {x,k:iso(x),d:days[iso(x)]||{}}}),with_=list.filter(a=>+a.d.sleep);
   if(!with_.length)out.push(div('mute','No sleep data for this period.'));
@@ -257,10 +259,10 @@ function sleepSheet(){
  sheet('Sleep',...out);
 }
 
+/* only weight is typed by hand; steps, sleep and heart rate come from Health Connect */
 function metricsSheet(){
- const d=cur(),F=[['weight','Weight kg'],['steps','Steps'],['sleep','Sleep hours'],['rhr','Resting heart rate']];
- const inputs=F.map(([k,n])=>{const i=el('input',{type:'number',step:'any',inputmode:'decimal'});i.value=d[k]??'';return [k,i,n]});
- sheet('Log numbers',div('two',...inputs.map(([k,i,n])=>el('label',{},n,i))),btn('Save',()=>{save(Object.fromEntries(inputs.map(([k,i])=>[k,i.value])));close();toast('Saved')},'pri wide'));
+ const i=el('input',{type:'number',step:'any',inputmode:'decimal'});i.value=cur().weight??'';
+ sheet('Log weight',el('label',{},'Weight kg',i),el('div',{class:'mute'},'Steps, sleep and heart rate come from Health Connect.'),btn('Save',()=>{save({weight:i.value});close();toast('Saved')},'pri wide'));
 }
 
 /* food */
@@ -510,7 +512,7 @@ function snap(){if(!cfg.key){toast('Add your Gemini API key in Settings (⚙) fi
  sheet('Snap food',btn('📷 Take a photo',()=>$('camera').click(),'pri wide'),btn('🖼 Choose from your photos',()=>$('photo').click(),'wide'));
 }
 $('fab').onclick=()=>{const h=new Date().getHours(),slot=h<11?'Breakfast':h<15?'Lunch':h<18?'Snacks':'Dinner';
- sheet('Quick add',btn('📷 Snap food',snap,'pri wide'),btn('🍽 Log '+slot.toLowerCase(),()=>addSheet(slot),'pri wide'),btn('💧 Water +250 ml',()=>{save({water:(cur().water||0)+250});close();toast('Added 250 ml')},'wide'),btn('⚖️ Weight, steps, sleep',metricsSheet,'wide'),btn('📏 Body measurements',measureSheet,'wide'),btn('🏋️ Start workout',()=>{close();view('workout')},'wide'))};
+ sheet('Quick add',btn('📷 Snap food',snap,'pri wide'),btn('🍽 Log '+slot.toLowerCase(),()=>addSheet(slot),'pri wide'),btn('💧 Water +250 ml',()=>{save({water:(cur().water||0)+250});close();toast('Added 250 ml')},'wide'),btn('⚖️ Weight',metricsSheet,'wide'),btn('📏 Body measurements',measureSheet,'wide'),btn('🏋️ Start workout',()=>{close();view('workout')},'wide'))};
 
 /* targets: Mifflin-St Jeor energy estimate, a moderate deficit, protein by goal weight */
 function targets(age,sex,height,weight,goal,act){
