@@ -34,6 +34,8 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .diag{width:100%;font:11px monospace;margin-top:10px;user-select:text}
 .step{display:flex;gap:6px;margin-top:6px}.step button{flex:1;min-width:0;padding:6px 0;font-size:20px;line-height:1}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:10px 0;font-size:10px;text-align:center;line-height:1.3}.week div{padding:6px 1px;border-radius:8px;background:var(--in)}.week b{display:block;font-size:11px}.week [aria-current=true]{outline:2px solid var(--acc)}
+.fold summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer}.fold summary::-webkit-details-marker{display:none}.fold summary h2{margin:0}
+.fold summary::after{content:'▾';color:var(--mute);font-size:18px}.fold[open] summary::after{content:'▴'}.fold[open] summary{margin-bottom:8px}.fold:not([open]){padding-bottom:16px}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -497,6 +499,8 @@ function targets(age,sex,height,weight,goal,act){
  const protein=Math.round(1.6*goal/5)*5,fat=Math.round(.8*goal/5)*5,carbs=Math.max(0,Math.round((kcal-protein*4-fat*9)/4/5)*5);
  return {kcal,protein,fat,carbs,burn:Math.round(burn/50)*50,weekly:Math.max(0,(burn-kcal)*7/7700)}
 }
+document.querySelectorAll('#v-set > .card').forEach(card=>{const box=el('details',{class:'card fold'}),head=el('summary',{});
+ if(card.id)box.id=card.id;head.append(card.querySelector('h2'));box.append(head,...card.childNodes);card.replaceWith(box)});
 $('calc').addEventListener('focusin',()=>{const w=weights().at(-1);if(!$('p-weight').value&&w)$('p-weight').value=w[1]});
 {const m=cfg.me||{};['age','sex','weight','act'].forEach(k=>{if(m[k])$('p-'+k).value=m[k]});$('p-height').value=cfg.height;$('p-goal').value=cfg.goal}
 $('calcbtn').onclick=()=>{
@@ -504,15 +508,28 @@ $('calcbtn').onclick=()=>{
  if(!sex||!(v('age')>=18&&v('age')<=80)||!(v('height')>=130&&v('height')<=230)||!(v('weight')>=35&&v('weight')<=250)||!(v('goal')>=35))return say('Fill in every box. This works for ages 18 to 80.');
  if(v('goal')/(v('height')/100)**2<18.5)return say('That goal is below the healthy range for your height. Choose a higher one, or ask your GP.');
  const t=targets(v('age'),sex,v('height'),v('weight'),v('goal'),v('act'));
- Object.assign(cfg,{kcal:t.kcal,prot:t.protein,fat:t.fat,carbs:t.carbs,height:v('height'),goal:v('goal'),me:{age:v('age'),sex,weight:v('weight'),act:$('p-act').value}});keep();
- ['kcal','prot','carbs','fat','goal','height'].forEach(k=>$('s-'+k).value=cfg[k]);
- const weeks=t.weekly>0&&v('weight')>v('goal')?Math.ceil((v('weight')-v('goal'))/t.weekly):0;
- say('Eat about '+num(t.kcal)+' kcal and '+t.protein+' g protein a day. You burn roughly '+num(t.burn)+' kcal.'+(weeks?' Expect about '+t.weekly.toFixed(1)+' kg a week, so at least '+weeks+' weeks to your goal. It usually slows as you lose.':''));
+ const next={kcal:t.kcal,prot:t.protein,fat:t.fat,carbs:t.carbs,height:v('height'),goal:v('goal')},me={age:v('age'),sex,weight:v('weight'),act:$('p-act').value};
+ const changed=Object.keys(next).filter(k=>next[k]!==cfg[k]).map(k=>NAMES[k]+': '+cfg[k]+' → '+next[k]);
+ const apply=()=>{Object.assign(cfg,next,{me});keep();
+  Object.keys(next).forEach(k=>$('s-'+k).value=cfg[k]);
+  const weeks=t.weekly>0&&v('weight')>v('goal')?Math.ceil((v('weight')-v('goal'))/t.weekly):0;
+  say('Eat about '+num(t.kcal)+' kcal and '+t.protein+' g protein a day. You burn roughly '+num(t.burn)+' kcal.'+(weeks?' Expect about '+t.weekly.toFixed(1)+' kg a week, so at least '+weeks+' weeks to your goal. It usually slows as you lose.':''))};
+ say('');
+ if(changed.length)confirmChange(['Use these new targets?',...changed],apply);else apply();
 };
 
 /* settings */
-['kcal','prot','carbs','fat','goal','height','steps','hours','water','key','model','email','mailurl','secret'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
- cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||DEFAULT_MODEL:+v>0?+v:cfg[k];e.value=cfg[k];keep();toast('Saved')}});
+const NAMES={kcal:'Calories',prot:'Protein (g)',carbs:'Carbs (g)',fat:'Fat (g)',goal:'Goal weight (kg)',height:'Height (cm)',steps:'Step goal',hours:'Sleep goal (h)',water:'Water goal (L)',key:'Gemini API key',model:'AI model',email:'Email address',mailurl:'Script URL',secret:'Secret word'};
+const HIDDEN=['key','secret','mailurl'];
+/* nothing is saved unless Confirm is tapped; closing the panel keeps the old value */
+function confirmChange(lines,apply){sheet('Confirm change',...lines.map(t=>el('p',{},t)),btn('Confirm',()=>{close();apply();toast('Saved')},'pri wide'),btn('Keep as it was',close,'wide'))}
+Object.keys(NAMES).forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
+ const next=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||DEFAULT_MODEL:+v>0?+v:cfg[k],old=cfg[k];
+ const apply=()=>{cfg[k]=next;e.value=next;keep()};
+ e.value=old;
+ if(next===old)return;
+ if(old===''){apply();toast('Saved');return}
+ confirmChange([HIDDEN.includes(k)?(next?'Replace your ':'Remove your ')+NAMES[k]+'?':'Change '+NAMES[k]+' from '+old+' to '+(next===''?'empty':next)+'?'],apply)}});
 $('keytest').onclick=async()=>{cfg.key=$('s-key').value.trim();keep();if(!cfg.key)return void($('keymsg').textContent='Paste your key first.');$('keymsg').textContent='Testing… this can take a minute.';
  try{await gemini([{text:'Reply with the word ok'}],AbortSignal.timeout(90000));$('keymsg').textContent='Your key works.'}catch(e){$('keymsg').replaceChildren('It did not work: '+e.message,details())}};
 const remind=()=>window.Health?.remind?.(+cfg.remind);
