@@ -467,10 +467,13 @@ function view(v){tab=v;Object.keys(TITLES).forEach(x=>$('v-'+x).hidden=x!==v);do
 document.querySelectorAll('nav [data-v]').forEach(b=>b.onclick=()=>view(b.dataset.v));
 $('gear').onclick=()=>view('set');$('calbtn').onclick=()=>{month=null;calendar()};$('coachbtn').onclick=()=>view('coach');
 const mealNow=()=>{const h=new Date().getHours();return h<11?'Breakfast':h<15?'Lunch':h<18?'Snacks':'Dinner'};
-/* straight to the camera; the meal is picked by time of day and can be changed before saving */
-function snap(){if(!cfg.key){toast('Add your Gemini API key in Settings (⚙) first');return}draft={slot:mealNow(),status:el('div'),q:el('input')};$('camera').click()}
+/* camera or an existing photo; the meal is picked by time of day and can be changed before saving */
+function snap(){if(!cfg.key){toast('Add your Gemini API key in Settings (⚙) first');return}
+ draft={slot:mealNow(),status:el('div'),q:el('input')};
+ sheet('Snap food',btn('📷 Take a photo',()=>$('camera').click(),'pri wide'),btn('🖼 Choose from your photos',()=>$('photo').click(),'wide'));
+}
 $('fab').onclick=()=>{const h=new Date().getHours(),slot=h<11?'Breakfast':h<15?'Lunch':h<18?'Snacks':'Dinner';
- sheet('Quick add',btn('📷 Snap food',()=>{close();snap()},'pri wide'),btn('🍽 Log '+slot.toLowerCase(),()=>addSheet(slot),'pri wide'),btn('💧 Water +250 ml',()=>{save({water:(cur().water||0)+250});close();toast('Added 250 ml')},'wide'),btn('⚖️ Weight, steps, sleep',metricsSheet,'wide'),btn('📏 Body measurements',measureSheet,'wide'),btn('🏋️ Start workout',()=>{close();view('workout')},'wide'))};
+ sheet('Quick add',btn('📷 Snap food',snap,'pri wide'),btn('🍽 Log '+slot.toLowerCase(),()=>addSheet(slot),'pri wide'),btn('💧 Water +250 ml',()=>{save({water:(cur().water||0)+250});close();toast('Added 250 ml')},'wide'),btn('⚖️ Weight, steps, sleep',metricsSheet,'wide'),btn('📏 Body measurements',measureSheet,'wide'),btn('🏋️ Start workout',()=>{close();view('workout')},'wide'))};
 
 /* targets: Mifflin-St Jeor energy estimate, a moderate deficit, protein by goal weight */
 function targets(age,sex,height,weight,goal,act){
