@@ -66,7 +66,7 @@ section{animation:in .2s}
 <section id="v-progress" hidden></section>
 <section id="v-coach" hidden>
  <div class="chips" style="margin-top:8px"><button id="c-today">Plan my day</button><button id="c-week">Review my week</button><button id="c-meal">What should I eat?</button></div>
- <div id="chat"><div class="msg">Ask me about training, food or a bad night. I can see your last 14 days. I’m not a doctor.</div></div>
+ <div id="chat"><div class="msg">Ask me about training, food or a bad night. I can see your last 14 days, including sleep and heart rate. I’m not a doctor.</div></div>
  <div class="row"><input class="grow" id="c-q" placeholder="Ask your coach" aria-label="Question"><button class="pri" id="c-ask">Send</button></div>
 </section>
 <section id="v-set" hidden>
@@ -300,7 +300,7 @@ function details(){
  return div('',box,btn('Copy technical details',()=>{box.select();toast(document.execCommand('copy')?'Copied. Paste it in the chat':'Select the text and copy it')},'wide'));
 }
 /* Each model gets 40 seconds; a slow, busy or missing one hands over to the backup. */
-async function gemini(parts,signal,system,json,model=cfg.model){
+async function gemini(parts,signal,system,json,model=cfg.model,retried=false){
  const c=new AbortController(),stop=()=>c.abort();let slow=false;
  const timer=setTimeout(()=>{slow=true;c.abort()},40000);signal?.addEventListener('abort',stop);
  const backup=model!==BACKUP_MODEL&&(()=>gemini(parts,signal,system,json,BACKUP_MODEL));
@@ -316,6 +316,8 @@ async function gemini(parts,signal,system,json,model=cfg.model){
  }catch(e){
   note(model+' '+(slow?'no reply (timeout)':e.name+': '+e.message)+took());
   if(slow){if(backup&&!signal?.aborted)return await backup();throw new Error('Google did not answer. Try mobile data instead of Wi-Fi, and turn off any VPN or ad blocker.')}
+  /* a dropped connection often works on the second go */
+  if(e instanceof TypeError&&!retried&&!signal?.aborted){await new Promise(r=>setTimeout(r,1500));return await gemini(parts,signal,system,json,model,true)}
   if(e instanceof TypeError)throw new Error('could not reach Google. Check your internet, VPN or ad blocker.');
   throw e;
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
@@ -410,14 +412,21 @@ function measureSheet(){const md=cur().m||{},inputs=PARTS.map(([k,n])=>{const i=
 /* coach and email */
 function recent(n){const out={};for(let i=n-1;i>=0;i--){const k=iso(ago(i)),x=days[k];if(!x)continue;const {meals,stages,hrSeries,hr,hrAt,sets,bed,woke,...r}=x;out[k]={...r,...(meals?.length?{kcal:sum(meals,'kcal'),protein:sum(meals,'protein'),foods:meals.map(v=>v.name).slice(0,8)}:{}),...(sets&&n<15?{lifts:sets}:{})}}return out}
 let history=[];
+/* everything synced that the coach can use: the log, plus sleep detail and today's heart rate */
+function coachLog(){const out=recent(14);
+ for(const k in out){const d=days[k],st=d.stages||[];
+  if(d.bed)Object.assign(out[k],{asleepAt:d.bed,wokeAt:d.woke});
+  if(st.length)Object.assign(out[k],{deepMin:minutes(st,3),remMin:minutes(st,1),lightMin:minutes(st,2),awakeMin:minutes(st,0),wakeUps:wakes(st)});
+  if(d.hr)out[k].heartRate={latest:d.hr,at:d.hrAt,...(d.hrSeries?.length?{low:Math.min(...d.hrSeries),high:Math.max(...d.hrSeries)}:{})};}
+ return out}
 async function coach(question){
  const say=(t,me)=>{const m=div('msg'+(me?' me':''),t);$('chat').append(m);m.scrollIntoView({block:'nearest'});return m};
  say(question,true);if(!cfg.key)return void say('Add your Gemini API key in Settings (⚙) to chat.');
  const reply=say('Thinking…'),btns=['c-today','c-week','c-meal','c-ask'].map($);btns.forEach(b=>b.disabled=true);
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),90000);
- const rules='You are a supportive fitness coach for an adult beginner. Plan: strength training on two evenings and one weekend day (Strength 1 and Strength 2, stored as Gym A and Gym B), walking on other days, short sessions after bad nights. Diet includes chicken, vegetables, eggs and dairy. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Be short, specific and plain, no markdown. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero. Today is '+iso(new Date())+'. Log: '+JSON.stringify(recent(14));
+ const rules='You are a supportive fitness coach for an adult beginner. Plan: strength training on two evenings and one weekend day (Strength 1 and Strength 2, stored as Gym A and Gym B), walking on other days, broken nights are normal for this person (young child), so after a bad night suggest a shorter, lighter session and do not tell them to stop training until sleep improves. Diet includes chicken, vegetables, eggs and dairy. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Answer the question that was asked first, using the actual numbers from the log, then add at most one suggestion. Be short, specific and plain, no markdown. For heart questions, report resting and recent heart rate from the log, note that a typical adult resting rate is 60 to 100 bpm, and say this cannot check heart health; blood pressure, HRV and blood oxygen are not in the log. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero. Today is '+iso(new Date())+'. About them: '+JSON.stringify({...cfg.me,height:cfg.height})+'. Log: '+JSON.stringify(coachLog());
  try{const a=await gemini([{text:history.slice(-6).join('\n')+'\nMe: '+question}],c.signal,rules);reply.textContent=a;history.push('Me: '+question,'Coach: '+a)}
- catch(e){reply.textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message)}
+ catch(e){reply.textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message);reply.append(el('div',{},btn('Try again',()=>{reply.previousSibling?.remove();reply.remove();coach(question)},'pri')))}
  finally{clearTimeout(timer);btns.forEach(b=>b.disabled=false)}
 }
 $('c-today').onclick=()=>coach('Give me my plan for today.');$('c-week').onclick=()=>coach('Review my last 7 days and give me three actions.');$('c-meal').onclick=()=>coach('What should I eat for the rest of today?');
