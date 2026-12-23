@@ -1,0 +1,32 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "*.gradle", "gradle.properties", ".github/workflows/build-apk.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      # Reuse one signing key so a new APK can install over the old one.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+      - run: gradle :app:assembleDebug --no-daemon
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk dream-body.apk
+          gh release create "v${GITHUB_RUN_NUMBER}" dream-body.apk --title "Dream Body 1.0.${GITHUB_RUN_NUMBER}" --notes "Android APK" --target "${GITHUB_SHA}" --latest

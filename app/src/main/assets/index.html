@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My fitness log</title>
+<style>
+:root{--bg:#f5f6f3;--card:#fff;--ink:#17201b;--mute:#66716a;--line:#dde2dc;--acc:#17805a;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#111512;--card:#1a201c;--ink:#e8ede9;--mute:#9aa69f;--line:#2d352f;--acc:#4cc492;--on:#08140e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:12px 14px 90px}h1{font-size:20px;margin:6px 0}h2{font-size:16px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.mute{color:var(--mute);font-size:13px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+button{cursor:pointer}.pri{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+label{font-size:13px;color:var(--mute);display:block}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--acc);width:0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;padding:8px;background:var(--card);border-top:1px solid var(--line)}
+nav button[aria-selected=true],.seg button[aria-selected=true]{background:var(--acc);color:var(--on)}
+.seg{display:flex;gap:6px}svg{width:100%;height:auto;display:block}
+li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
+[hidden]{display:none!important}
+</style></head><body><main>
+<div class="row"><h1>My fitness log</h1><input type="date" id="day" aria-label="Day" style="flex:0 0 160px"></div>
+<div class="mute" id="status">Loading your log…</div>
+
+<section id="v-today">
+ <div class="card">
+  <div id="kt">0 / 1900 kcal</div><div class="bar"><i id="kb"></i></div>
+  <div id="pt">0 / 130 g protein</div><div class="bar"><i id="pb"></i></div>
+ </div>
+ <div class="card"><h2>Add food</h2>
+  <label>Note (helps accuracy)<input id="note" placeholder="e.g. 2 rotis, chicken curry, 1 spoon oil"></label>
+  <p><button class="pri" id="shoot">Take or choose a food photo</button><input type="file" accept="image/*" id="photo" hidden></p>
+  <img id="prev" alt="Your food photo" hidden style="width:100%;border-radius:10px">
+  <div id="est" class="mute" aria-live="polite"></div>
+  <div class="row"><label style="flex:2">Food<input id="fn"></label><label>kcal<input id="fk" type="number" inputmode="numeric" min="0"></label><label>Protein g<input id="fp" type="number" inputmode="numeric" min="0"></label></div>
+  <p><button id="add">Add to the day</button></p>
+  <div id="meals"></div>
+ </div>
+ <div class="card"><h2>Daily metrics</h2><div class="mute">Filled from Health Connect once connected. You can also type them.</div>
+  <div class="row"><label>Weight kg<input id="weight" type="number" step="0.1" inputmode="decimal"></label><label>Steps<input id="steps" type="number" inputmode="numeric"></label></div>
+  <div class="row"><label>Sleep hours<input id="sleep" type="number" step="0.1" inputmode="decimal"></label><label>Resting heart rate<input id="rhr" type="number" inputmode="numeric"></label></div>
+  <div class="row"><label>Exercise done<select id="gym"><option value="">None yet</option><option>Gym A</option><option>Gym B</option><option>Home</option><option>Walk</option></select></label><label>Sugary drinks today<select id="sugar"><option value="">Not logged</option><option>None</option><option>Had some</option></select></label></div>
+ </div>
+</section>
+
+<section id="v-moves" hidden>
+ <div class="seg" id="sets"></div>
+ <div class="mute">Simplified side views. Ask a gym instructor to check your form. Stop if something hurts.</div>
+ <div id="moves"></div>
+</section>
+
+<section id="v-prog" hidden>
+ <div class="card"><h2>Weight</h2><div id="chart"></div><div class="mute" id="avg"></div></div>
+ <div class="card"><h2>Last 7 logged days</h2><div id="hist"></div></div>
+</section>
+
+<section id="v-set" hidden>
+ <div class="card"><h2>Targets</h2>
+  <div class="row"><label>Calories a day<input id="s-kcal" type="number" inputmode="numeric"></label><label>Protein g<input id="s-prot" type="number" inputmode="numeric"></label><label>Goal kg<input id="s-goal" type="number" inputmode="decimal"></label></div>
+ </div>
+ <div class="card"><h2>Health Connect</h2>
+  <div class="mute">Reads steps, sleep, resting heart rate and weight for the last 7 days. In Google Health, turn on sharing to Health Connect first. Synced values replace typed ones.</div>
+  <p><button class="pri" id="hc">Connect and sync</button></p><div class="mute" id="hcmsg" aria-live="polite"></div>
+ </div>
+ <div class="card"><h2>Photo estimates</h2>
+  <div class="mute">Create a key at aistudio.google.com/apikey and paste it here. It stays on this phone. Photos and notes are sent to Google.</div>
+  <label>Gemini API key<input id="s-key" type="password" autocomplete="off"></label>
+  <label>Model<input id="s-model" autocomplete="off"></label>
+ </div>
+ <div class="card"><h2>Backup</h2>
+  <div class="mute">Copy your log before uninstalling. The API key is not included.</div>
+  <p><button id="exp">Copy my log</button></p>
+  <textarea id="bk" rows="4" aria-label="Backup text" placeholder="Paste a backup here to restore"></textarea>
+  <p><button id="imp">Restore from text</button></p><div class="mute" id="bkmsg"></div>
+ </div>
+</section>
+</main>
+<nav><button data-v="today" aria-selected="true">Today</button><button data-v="moves">Exercises</button><button data-v="prog">Progress</button><button data-v="set">Settings</button></nav>
+<script>
+const $=i=>document.getElementById(i);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+let days={};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+let cfg={kcal:1900,prot:130,goal:79,key:'',model:'gemini-flash-latest',...load('fitcfg',{})};
+days=load('fitlog',{});
+const F=['weight','steps','sleep','rhr','gym','sugar'];
+$('day').value=iso(new Date());
+const cur=()=>days[$('day').value]||{};
+
+function render(){
+ const d=cur(),m=d.meals||[];
+ const k=m.reduce((a,x)=>a+(+x.kcal||0),0),p=m.reduce((a,x)=>a+(+x.protein||0),0);
+ $('kt').textContent=Math.round(k)+' / about '+cfg.kcal+' kcal';$('pt').textContent=Math.round(p)+' / '+cfg.prot+' g protein';
+ $('kb').style.width=Math.min(100,k/cfg.kcal*100)+'%';$('pb').style.width=Math.min(100,p/cfg.prot*100)+'%';
+ $('meals').replaceChildren(...m.map((x,i)=>{const r=el('div',null,'row');r.style.marginTop='6px';
+  const t=el('span',x.name+' · '+x.kcal+' kcal · '+x.protein+' g');const b=el('button','Remove');b.style.flex='0 0 90px';
+  b.onclick=()=>save({meals:m.filter((_,j)=>j!==i)});r.append(t,b);return r}));
+ F.forEach(f=>{if(document.activeElement!==$(f))$(f).value=d[f]??''});
+ progress();
+}
+function persist(){try{localStorage.setItem('fitlog',JSON.stringify(days));$('status').textContent='Saved on this phone';return true}catch(e){$('status').textContent='Could not save. Storage may be full.';return false}}
+function save(patch){const key=$('day').value;days[key]={...days[key],...patch};persist();render()}
+F.forEach(f=>$(f).onchange=()=>save({[f]:$(f).value}));
+$('day').onchange=()=>{if(!$('day').value)$('day').value=iso(new Date());render()};
+$('add').onclick=()=>{const name=$('fn').value.trim(),kcal=Math.round(+$('fk').value);
+ if(!name||!(kcal>=0)||$('fk').value===''){$('est').textContent='Enter a food name and calories first.';return}
+ save({meals:[...(cur().meals||[]),{name,kcal,protein:Math.round(+$('fp').value||0)}]});
+ ['fn','fk','fp','note'].forEach(i=>$(i).value='');$('photo').value='';$('prev').hidden=true;$('est').textContent='Added.'};
+
+$('shoot').onclick=()=>$('photo').click();
+let ctl;
+$('photo').onchange=async()=>{
+ const f=$('photo').files[0];if(!f)return;
+ $('prev').src=URL.createObjectURL(f);$('prev').hidden=false;
+ if(!cfg.key){$('est').textContent='Add your Gemini API key in Settings for photo estimates, or type the food below.';return}
+ ctl?.abort();ctl=new AbortController();const mine=ctl;
+ ['fn','fk','fp'].forEach(i=>$(i).value='');$('est').textContent='Looking at your food…';
+ const timer=setTimeout(()=>mine.abort(),60000);
+ try{
+  const r=await estimate(f,$('note').value,mine.signal);
+  if(mine!==ctl)return;
+  $('fn').value=String(r.name||'');$('fk').value=Math.round(+r.kcal||0);$('fp').value=Math.round(+r.protein||0);
+  $('est').textContent='Estimate only: '+String(r.detail||'')+' Correct the numbers, then tap Add.';
+ }catch(e){if(mine!==ctl)return;
+  $('est').textContent='No estimate: '+(e.name==='AbortError'?'it took too long':e.message)+'. You can type the food in below.'}
+ finally{clearTimeout(timer)}
+};
+async function shrink(file){
+ const img=await createImageBitmap(file),s=Math.min(1,1024/Math.max(img.width,img.height)),c=document.createElement('canvas');
+ c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ return c.toDataURL('image/jpeg',.8).split(',')[1];
+}
+async function estimate(file,note,signal){
+ const text='Estimate the food in this photo for a calorie log. Use UK portion sizes and allow for cooking oil. The note from the person: "'+note+'". Reply with only JSON: {"name":"short meal name","kcal":number,"protein":number,"detail":"one sentence listing assumed portions"}. If there is no food, use kcal 0 and say so in detail.';
+ const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',signal,
+  headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
+  body:JSON.stringify({contents:[{parts:[{text},{inline_data:{mime_type:'image/jpeg',data:await shrink(file)}}]}],generationConfig:{responseMimeType:'application/json'}})});
+ if(!res.ok)throw new Error(res.status===429?'free limit reached, try later':res.status===400||res.status===403?'check your API key in Settings':res.status===404?'check the model name in Settings':'Google returned error '+res.status);
+ const out=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
+ try{return JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1))}catch(e){throw new Error('the answer could not be read')}
+}
+
+function progress(){
+ const keys=Object.keys(days).sort(),w=keys.filter(k=>+days[k].weight>0).map(k=>[Date.parse(k),+days[k].weight,k]);
+ if(!w.length){$('chart').replaceChildren(el('div','Log your weight to see the trend.','mute'));$('avg').textContent=''}
+ else{const g=+cfg.goal,st=w[0][1],lo=Math.min(g,...w.map(a=>a[1]))-2,hi=Math.max(g,...w.map(a=>a[1]))+2,x0=w[0][0],span=Math.max(w.at(-1)[0]-x0,6048e5);
+  const X=t=>34+(t-x0)/span*276,Y=v=>10+(hi-v)/(hi-lo)*120;
+  $('chart').innerHTML='<svg viewBox="0 0 320 150" role="img" aria-label="Weight over time"><g stroke="var(--line)"><line x1="34" x2="314" y1="'+Y(st)+'" y2="'+Y(st)+'"/><line x1="34" x2="314" stroke-dasharray="4" y1="'+Y(g)+'" y2="'+Y(g)+'"/></g><g fill="var(--mute)" font-size="10"><text x="0" y="'+(Y(st)+3)+'">'+st+' kg</text><text x="0" y="'+(Y(g)+3)+'">'+g+' kg</text><text x="34" y="147">'+w[0][2].slice(5)+'</text><text x="314" y="147" text-anchor="end">'+w.at(-1)[2].slice(5)+'</text></g><polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="'+w.map(a=>X(a[0])+','+Y(a[1])).join(' ')+'"/>'+w.map(a=>'<circle r="3" fill="var(--acc)" cx="'+X(a[0])+'" cy="'+Y(a[1])+'"/>').join('')+'</svg>';
+  const end=w.at(-1)[0],r=w.filter(a=>end-a[0]<6048e5);
+  $('avg').textContent='7-day average: '+(r.reduce((s,a)=>s+a[1],0)/r.length).toFixed(1)+' kg. Dashed line is your goal.'}
+ $('hist').replaceChildren(...keys.slice(-7).reverse().map(k=>{const d=days[k],kc=(d.meals||[]).reduce((a,x)=>a+(+x.kcal||0),0);
+  return el('p',k+': '+[kc?kc+' kcal':'',d.weight?d.weight+' kg':'',d.steps?d.steps+' steps':'',d.sleep?d.sleep+' h sleep':'',d.rhr?'RHR '+d.rhr:'',d.gym||''].filter(Boolean).join(', '))}));
+}
+
+/* joints: head, shoulder, elbow, hand, hip, knee, foot */
+const M={
+legpress:['Leg press','Feet shoulder-width, back flat on the pad. Push through your heels and don’t lock your knees.',[50,62,62,82,78,105,88,118,78,125,95,85,125,100],[50,62,62,82,78,105,88,118,78,125,115,108,152,88],'<path d="M50 70L72 132L100 132" />','plate'],
+chest:['Chest press machine','Handles at chest height, shoulders down. Press forward, then return slowly.',[80,45,80,68,68,88,98,72,80,120,115,120,115,150],[80,45,80,68,108,70,135,68,80,120,115,120,115,150],'<path d="M70 62L70 126L95 126M70 126L70 150"/>','grip'],
+lat:['Lat pulldown','Chest up, lean back slightly. Pull the bar to your upper chest with elbows going down.',[95,52,92,75,102,45,108,18,90,118,125,118,125,150],[92,52,90,75,75,95,104,72,90,118,125,118,125,150],'<path d="M75 124L105 124M90 124L90 150M140 150L140 6L108 6"/>','cable'],
+rdl:['Dumbbell Romanian deadlift','Soft knees, back straight. Push your hips back, then stand up by squeezing your bottom.',[100,28,100,50,100,70,100,90,100,95,100,122,100,150],[138,72,122,82,122,102,122,122,82,95,98,122,100,150],'','db'],
+plank:['Plank','Elbows under shoulders, body in one line. Squeeze your stomach and keep breathing.',[52,108,70,118,70,146,90,146,118,130,145,139,172,148],[52,105,70,115,70,146,90,146,118,128,145,138,172,148],'',''],
+squat:['Squat to a bench','Feet shoulder-width. Sit back until you lightly touch the bench, then stand.',[100,28,100,50,108,72,128,70,98,95,102,122,100,150],[105,62,94,82,116,96,138,90,70,120,108,118,100,150],'<path d="M50 126L82 126M55 126L55 150M78 126L78 150"/>',''],
+shoulder:['Shoulder press machine','Back against the pad. Press up without arching, then lower to ear height.',[82,42,80,65,98,82,100,60,80,118,115,118,115,150],[82,42,80,65,86,38,90,14,80,118,115,118,115,150],'<path d="M70 58L70 124L95 124M70 124L70 150"/>','grip'],
+row:['Seated row','Sit tall. Pull the handle to your stomach and squeeze your shoulder blades.',[82,52,80,75,108,88,134,88,75,120,108,102,140,130],[74,52,74,75,56,98,85,92,75,120,108,102,140,130],'<path d="M58 126L92 126M75 126L75 150M148 112L148 150M170 150L170 92"/>','row'],
+curl:['Leg curl','Sit with the pad above your ankles. Pull your heels down and back, then return slowly.',[70,45,70,68,80,90,95,108,70,115,112,115,145,115],[70,45,70,68,80,90,95,108,70,115,112,115,100,146],'<path d="M58 62L60 122L100 122M75 122L75 150"/>','pad'],
+bridge:['Glute bridge','Feet flat near your bottom. Lift your hips until shoulders to knees are in line.',[35,140,55,144,75,146,95,146,100,142,125,115,135,148],[35,140,55,144,75,146,95,146,100,115,132,110,135,148],'',''],
+wall:['Wall push-up','Hands on the wall at chest height. Keep your body straight, bend your elbows, then push.',[92,38,88,58,110,70,140,58,75,100,64,125,52,150],[116,44,110,63,116,85,140,58,86,104,70,127,52,150],'<path d="M145 8L145 150"/>','']};
+const SETS={'Gym A':['legpress','chest','lat','rdl','plank'],'Gym B':['squat','shoulder','row','curl','bridge'],'Home':['squat','wall','bridge','plank']};
+const figs=[];
+function showSet(n){
+ [...$('sets').children].forEach(b=>b.setAttribute('aria-selected',b.textContent===n));figs.length=0;
+ $('moves').replaceChildren(...SETS[n].map(id=>{const [name,cue,a,b,prop,kind]=M[id],c=el('div',null,'card');
+  const s=el('div');const f={s,a,b,prop,kind,name,hold:null};figs.push(f);
+  const btn=el('button','Pause and show start');let st=0;btn.onclick=()=>{st=(st+1)%3;f.hold=st===1?0:st===2?1:null;btn.textContent=['Pause and show start','Show end position','Play movement'][st];draw()};
+  const sub=id==='plank'?'Hold 20 to 40 seconds':n==='Home'?'10 reps, 2 or 3 rounds':'2 sets of 10 to 12';
+  c.append(el('h2',name),el('div',sub,'mute'),s,el('p',n==='Home'&&id==='squat'?'Use a chair. '+cue:cue),btn);return c}));
+ draw();
+}
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function draw(){
+ const t=still?0:(1-Math.cos(performance.now()/700))/2;
+ for(const f of figs){const u=f.hold??t,p=f.a.map((v,i)=>v+(f.b[i]-v)*u),[hx,hy,sx,sy,ex,ey,wx,wy,px,py,kx,ky,fx,fy]=p;
+  const x={db:`<rect x="${wx-9}" y="${wy-4}" width="18" height="8" rx="3"/>`,grip:`<circle cx="${wx}" cy="${wy}" r="5"/>`,pad:`<circle cx="${fx}" cy="${fy}" r="6"/>`,plate:`<path d="M${fx-10} ${fy-18}L${fx+12} ${fy+18}" stroke-width="6"/>`,cable:`<path d="M108 6L${wx} ${wy}M${wx-12} ${wy}L${wx+12} ${wy}"/>`,row:`<path d="M170 92L${wx} ${wy}"/>`}[f.kind]||'';
+  f.s.innerHTML=`<svg viewBox="0 0 200 160" role="img" aria-label="${f.name} demonstration"><g fill="none" stroke="var(--mute)" stroke-width="3"><path d="M10 152L190 152"/>${f.prop}${x}</g><g stroke="var(--acc)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M${sx} ${sy}L${px} ${py}L${kx} ${ky}L${fx} ${fy}M${sx} ${sy}L${ex} ${ey}L${wx} ${wy}"/></g><circle cx="${hx}" cy="${hy-4}" r="10" fill="var(--acc)"/></svg>`}
+}
+setInterval(()=>{if(!$('v-moves').hidden&&!still)draw()},60);
+Object.keys(SETS).forEach(n=>{const b=el('button',n);b.onclick=()=>showSet(n);$('sets').append(b)});
+showSet('Gym A');
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+ ['today','moves','prog','set'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);scrollTo(0,0)});
+
+const keep=()=>localStorage.setItem('fitcfg',JSON.stringify(cfg));
+['kcal','prot','goal','key','model'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
+ cfg[k]=k==='key'?v:k==='model'?v||'gemini-flash-latest':+v>0?+v:cfg[k];e.value=cfg[k];keep();render()}});
+$('exp').onclick=()=>{$('bk').value=JSON.stringify(days);$('bk').select();
+ $('bkmsg').textContent=document.execCommand('copy')?'Copied. Paste it into a note or email to yourself.':'Select the text above and copy it.'};
+$('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);
+ if(!d||Array.isArray(d)||!Object.keys(d).every(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&d[k]&&typeof d[k]==='object'))throw 0;
+ days={...days,...d};if(persist()){render();$('bkmsg').textContent='Restored.'}}catch(e){$('bkmsg').textContent='That is not a backup from this app.'}};
+let today=iso(new Date());
+document.addEventListener('visibilitychange',()=>{const n=iso(new Date());if(!document.hidden&&n!==today){if($('day').value===today)$('day').value=n;today=n;render()}});
+$('status').textContent='Your log stays on this phone';
+window.onHealth=r=>{
+ if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer. Type your numbers in instead.':r.status==='denied'?'Not connected. Tap the button, or allow Dream Body in Health Connect settings.':'Could not read Health Connect. Try again.';return}
+ let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
+ if(persist()){render();$('hcmsg').textContent=n?'Synced '+n+' days at '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.':'Connected, but no data found yet.'+(r.failed?' Some items could not be read.':'')}
+};
+$('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.Health?.sync()});
+window.Health?.sync();
+render();
+</script></body></html>
