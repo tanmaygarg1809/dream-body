@@ -31,6 +31,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .shot{display:block;width:100%;max-height:36vh;object-fit:contain;border-radius:14px;margin:8px 0;background:var(--in)}
 .spin{width:44px;height:44px;margin:18px auto 10px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--acc);animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .est{text-align:center;font-size:18px;font-weight:600}
+.diag{width:100%;font:11px monospace;margin-top:10px;user-select:text}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -219,18 +220,30 @@ function review(slot,x,detail,photo){
 }
 
 /* Google AI */
+/* Technical details of recent AI requests, safe to share: the key is never written here. */
+let diag=[];
+const note=line=>{diag=[...diag,new Date().toLocaleTimeString('en-GB')+' '+(cfg.key?line.split(cfg.key).join('[key]'):line)].slice(-8)};
+function details(){
+ const text=['Dream Body AI details',navigator.userAgent.replace(/^Mozilla\/5\.0 /,''),'online: '+navigator.onLine+(navigator.connection?.effectiveType?', network: '+navigator.connection.effectiveType:''),'key: '+(cfg.key?cfg.key.length+' characters':'none'),...diag].join('\n');
+ const box=el('textarea',{class:'diag',readonly:'',rows:'9','aria-label':'Technical details'});box.value=text;
+ return div('',box,btn('Copy technical details',()=>{box.select();toast(document.execCommand('copy')?'Copied. Paste it in the chat':'Select the text and copy it')},'wide'));
+}
 /* Each model gets 40 seconds; a slow, busy or missing one hands over to the backup. */
 async function gemini(parts,signal,system,json,model=cfg.model){
  const c=new AbortController(),stop=()=>c.abort();let slow=false;
  const timer=setTimeout(()=>{slow=true;c.abort()},40000);signal?.addEventListener('abort',stop);
  const backup=model!==BACKUP_MODEL&&(()=>gemini(parts,signal,system,json,BACKUP_MODEL));
+ const began=Date.now(),took=()=>' after '+((Date.now()-began)/1000).toFixed(1)+' s',size=Math.round(parts.reduce((n,p)=>n+(p.inline_data?.data.length||0),0)/1024);
+ note(model+' sent'+(size?', photo '+size+' KB':', text only'));
  try{
   const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
    body:JSON.stringify({...(system?{systemInstruction:{parts:[{text:system}]}}:{}),contents:[{parts}],...(json?{generationConfig:{responseMimeType:'application/json'}}:{})})});
+  note(model+' HTTP '+res.status+took());
   if([404,500,503].includes(res.status)&&backup)return await backup();
-  if(!res.ok){const why=(await res.json().catch(()=>({}))).error?.message;throw new Error(res.status+': '+(res.status===429?'free limit reached, try later':why?why.slice(0,140):'Google returned an error'))}
+  if(!res.ok){const err=(await res.json().catch(()=>({}))).error,why=err?.message;note((err?.status||'')+' '+(why||'no message').slice(0,300));throw new Error(res.status+': '+(res.status===429?'free limit reached, try later':why?why.slice(0,140):'Google returned an error'))}
   const out=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');if(!out)throw new Error('no answer came back');return out;
  }catch(e){
+  note(model+' '+(slow?'no reply (timeout)':e.name+': '+e.message)+took());
   if(slow){if(backup&&!signal?.aborted)return await backup();throw new Error('Google did not answer. Try mobile data instead of Wi-Fi, and turn off any VPN or ad blocker.')}
   if(e instanceof TypeError)throw new Error('could not reach Google. Check your internet, VPN or ad blocker.');
   throw e;
@@ -253,7 +266,7 @@ async function ask(slot,file){
   const r=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1));
   review(slot,{name:String(r.name||''),kcal:Math.round(+r.kcal||0),protein:Math.round(+r.protein||0),carbs:Math.round(+r.carbs||0),fat:Math.round(+r.fat||0)},String(r.detail||''),photo);
  }catch(e){if(mine===ctl){spin.remove();msg.textContent='No estimate yet';info.textContent=e.name==='AbortError'?'It took too long.':e.message;
-  actions.replaceChildren(btn('Try again',()=>{draft={slot,status,q};ask(slot,file)},'pri'),btn('Enter it myself',()=>review(slot,{name:note},'',photo)),btn('Back',()=>addSheet(slot)))}}
+  actions.replaceChildren(btn('Try again',()=>{draft={slot,status,q};ask(slot,file)},'pri'),btn('Enter it myself',()=>review(slot,{name:note},'',photo)),btn('Back',()=>addSheet(slot)));actions.after(details())}}
  finally{clearTimeout(timer);clearInterval(tick)}
 }
 $('photo').onchange=()=>{const f=$('photo').files[0];$('photo').value='';if(f&&draft)ask(draft.slot,f)};
@@ -411,7 +424,7 @@ $('calcbtn').onclick=()=>{
 ['kcal','prot','carbs','fat','goal','height','steps','hours','water','key','model','email','mailurl','secret'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
  cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||DEFAULT_MODEL:+v>0?+v:cfg[k];e.value=cfg[k];keep();toast('Saved')}});
 $('keytest').onclick=async()=>{cfg.key=$('s-key').value.trim();keep();if(!cfg.key)return void($('keymsg').textContent='Paste your key first.');$('keymsg').textContent='Testing… this can take a minute.';
- try{await gemini([{text:'Reply with the word ok'}],AbortSignal.timeout(90000));$('keymsg').textContent='Your key works.'}catch(e){$('keymsg').textContent='It did not work: '+e.message}};
+ try{await gemini([{text:'Reply with the word ok'}],AbortSignal.timeout(90000));$('keymsg').textContent='Your key works.'}catch(e){$('keymsg').replaceChildren('It did not work: '+e.message,details())}};
 const remind=()=>window.Health?.remind?.(+cfg.remind);
 $('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remind').value;keep();remind()};
 $('mailtest').onclick=()=>mail(true);
