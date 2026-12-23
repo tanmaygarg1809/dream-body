@@ -9,6 +9,7 @@ import android.health.connect.HealthConnectManager;
 import android.health.connect.ReadRecordsRequestUsingFilters;
 import android.health.connect.ReadRecordsResponse;
 import android.health.connect.TimeInstantRangeFilter;
+import android.health.connect.datatypes.HeartRateRecord;
 import android.health.connect.datatypes.Record;
 import android.health.connect.datatypes.RestingHeartRateRecord;
 import android.health.connect.datatypes.SleepSessionRecord;
@@ -18,6 +19,7 @@ import android.os.OutcomeReceiver;
 
 import androidx.annotation.RequiresApi;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -25,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -39,6 +42,7 @@ final class HealthSync {
             "android.permission.health.READ_SLEEP",
             "android.permission.health.READ_RESTING_HEART_RATE",
             "android.permission.health.READ_WEIGHT",
+            "android.permission.health.READ_HEART_RATE",
     };
     private static final int DAYS = 7;
 
@@ -46,7 +50,8 @@ final class HealthSync {
     private final Executor main;
     private final Consumer<String> done;
     private final JSONObject days = new JSONObject();
-    private int waiting = DAYS * PERMISSIONS.length;
+    // Four reads for each day, plus one for today's heart rate.
+    private int waiting = DAYS * 4 + 1;
     private boolean failed;
 
     static boolean hasAny(Context context) {
@@ -89,6 +94,11 @@ final class HealthSync {
             Instant start = midnight.toInstant();
             Instant end = date.plusDays(1).atStartOfDay(zone).toInstant();
 
+            if (i == 0) {
+                if (allowed(context, 4)) heart(day, start, end, zone);
+                else finish();
+            }
+
             if (allowed(context, 0)) steps(day, start, end);
             else finish();
 
@@ -106,7 +116,18 @@ final class HealthSync {
                             covered = s.getEndTime();
                         }
                     }
-                    if (seconds > 0) put(day, "sleep", Math.round(seconds / 360.0) / 10.0);
+                    // Stages as [minutes, type], in time order, for the sleep bar.
+                    JSONArray stages = new JSONArray();
+                    for (SleepSessionRecord s : list) {
+                        for (SleepSessionRecord.Stage stage : s.getStages()) {
+                            long length = stage.getEndTime().getEpochSecond() - stage.getStartTime().getEpochSecond();
+                            int type = stage.getType();
+                            if (type == 1 || type == 3 || type == 7) seconds -= length;
+                            stages.put(new JSONArray().put(Math.round(length / 60.0)).put(type));
+                        }
+                    }
+                    if (seconds > 0) put(day, "sleep", Math.round(seconds / 36.0) / 100.0);
+                    if (stages.length() > 0) put(day, "stages", stages);
                 });
             } else finish();
 
@@ -128,6 +149,43 @@ final class HealthSync {
                 });
             } else finish();
         }
+    }
+
+    /** Latest reading and a short trend for today. Call after the day objects exist. */
+    private void heart(JSONObject day, Instant start, Instant end, ZoneId zone) {
+        ReadRecordsRequestUsingFilters<HeartRateRecord> request =
+                new ReadRecordsRequestUsingFilters.Builder<>(HeartRateRecord.class)
+                        .setTimeRangeFilter(range(start, end))
+                        .setAscending(false)
+                        .build();
+        manager.readRecords(request, main,
+                new OutcomeReceiver<ReadRecordsResponse<HeartRateRecord>, HealthConnectException>() {
+                    @Override
+                    public void onResult(ReadRecordsResponse<HeartRateRecord> response) {
+                        List<HeartRateRecord.HeartRateSample> samples = new ArrayList<>();
+                        for (HeartRateRecord r : response.getRecords()) samples.addAll(r.getSamples());
+                        samples.sort(Comparator.comparing(HeartRateRecord.HeartRateSample::getTime));
+                        if (!samples.isEmpty()) {
+                            HeartRateRecord.HeartRateSample last = samples.get(samples.size() - 1);
+                            put(day, "hr", last.getBeatsPerMinute());
+                            put(day, "hrAt", DateTimeFormatter.ofPattern("HH:mm").format(last.getTime().atZone(zone)));
+                            JSONArray series = new JSONArray();
+                            int points = Math.min(24, samples.size());
+                            for (int i = 0; i < points; i++) {
+                                int at = points == 1 ? 0 : i * (samples.size() - 1) / (points - 1);
+                                series.put(samples.get(at).getBeatsPerMinute());
+                            }
+                            put(day, "hrSeries", series);
+                        }
+                        finish();
+                    }
+
+                    @Override
+                    public void onError(HealthConnectException error) {
+                        failed = true;
+                        finish();
+                    }
+                });
     }
 
     private boolean allowed(Context context, int i) {

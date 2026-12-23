@@ -15,7 +15,7 @@ Needs Android 10 or newer.
 1. In the Google Health app, turn on sharing to Health Connect.
 2. In Dream Body, open Settings and tap **Connect and sync**.
 
-Steps, sleep, resting heart rate and weight for the last 7 days then update when you open the app.
+Steps, sleep, heart rate and weight for the last 7 days then update when you open the app.
 
 ## Photo estimates
 

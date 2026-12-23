@@ -1,46 +1,59 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>My fitness log</title>
+<title>Dream Body</title>
 <style>
-:root{--bg:#f5f6f3;--card:#fff;--ink:#17201b;--mute:#66716a;--line:#dde2dc;--acc:#17805a;--on:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#111512;--card:#1a201c;--ink:#e8ede9;--mute:#9aa69f;--line:#2d352f;--acc:#4cc492;--on:#08140e}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
-main{max-width:520px;margin:0 auto;padding:12px 14px 90px}h1{font-size:20px;margin:6px 0}h2{font-size:16px;margin:0 0 8px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
-.mute{color:var(--mute);font-size:13px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
-input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
-button{cursor:pointer}.pri{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
-label{font-size:13px;color:var(--mute);display:block}
-.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--acc);width:0}
-nav button{padding:8px 2px;font-size:13px;min-width:0}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;padding:8px;background:var(--card);border-top:1px solid var(--line)}
+:root{color-scheme:dark;--bg:#0e1013;--card:#1a1e23;--in:#121519;--ink:#f1f4f6;--mute:#8d979f;--line:#2b3138;--acc:#8fe0a8;--on:#0a1a10;--warn:#ffab66;--hr:#f09090;--water:#7fb8ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:10px 14px 96px}h1{font-size:20px;margin:4px 0;flex:1}h2{font-size:16px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:12px 0}
+.mute{color:var(--mute);font-size:13px}.big{font-size:34px;font-weight:700;line-height:1.15}.big small{font-size:15px;color:var(--mute);font-weight:400}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--in);border:1px solid var(--line);border-radius:12px;padding:10px;width:100%}
+button{cursor:pointer}.pri{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}
+.sq{flex:0 0 44px!important;width:44px}label{font-size:13px;color:var(--mute);display:block}
+.bar{height:9px;background:var(--line);border-radius:5px;overflow:hidden;margin:5px 0 10px}.bar i{display:block;height:100%;background:var(--acc);width:0}
+#strip{display:flex;gap:4px;margin:8px 0}#strip button{padding:6px 0;border-radius:22px;background:none;border-color:transparent;color:var(--mute);font-size:12px;min-width:0}
+#strip button b{display:block;font-size:17px;color:var(--ink)}#strip button[aria-selected=true]{border-color:var(--acc)}
+.stage{display:flex;height:34px;border-radius:17px;overflow:hidden;background:var(--line);margin:10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grid b{display:block;font-size:19px}.grid span{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;padding:8px;background:var(--card);border-top:1px solid var(--line)}
+nav button{padding:9px 2px;font-size:13px;min-width:0;background:none;border-color:transparent;color:var(--mute)}
 nav button[aria-selected=true],.seg button[aria-selected=true]{background:var(--acc);color:var(--on)}
-.seg{display:flex;gap:6px}svg{width:100%;height:auto;display:block}
-li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
+.seg{display:flex;gap:6px}svg{width:100%;height:auto;display:block}summary{cursor:pointer}
 [hidden]{display:none!important}
 </style></head><body><main>
-<div class="row"><h1>My fitness log</h1><input type="date" id="day" aria-label="Day" style="flex:0 0 160px"></div>
-<div class="mute" id="status">Loading your log…</div>
+<div class="row"><h1>Dream Body</h1><input type="date" id="day" aria-label="Pick any day" style="flex:0 0 150px"><button class="sq" id="gear" aria-label="Settings">⚙</button></div>
+<div id="strip"></div>
+<div class="mute" id="status"></div>
 
-<section id="v-today">
- <div class="card">
-  <div id="kt">0 / 1900 kcal</div><div class="bar"><i id="kb"></i></div>
-  <div id="pt">0 / 130 g protein</div><div class="bar"><i id="pb"></i></div>
- </div>
- <div class="card"><h2>Add food</h2>
-  <label>Note (helps accuracy)<input id="note" placeholder="e.g. 2 rotis, chicken curry, 1 spoon oil"></label>
-  <p><button class="pri" id="shoot">Take or choose a food photo</button><input type="file" accept="image/*" id="photo" hidden></p>
-  <img id="prev" alt="Your food photo" hidden style="width:100%;border-radius:10px">
-  <div id="est" class="mute" aria-live="polite"></div>
-  <div class="row"><label style="flex:2">Food<input id="fn"></label><label>kcal<input id="fk" type="number" inputmode="numeric" min="0"></label><label>Protein g<input id="fp" type="number" inputmode="numeric" min="0"></label></div>
-  <p><button id="add">Add to the day</button></p>
-  <div id="meals"></div>
- </div>
- <div class="card"><h2>Daily metrics</h2><div class="mute">Filled from Health Connect once connected. You can also type them.</div>
+<section id="v-home">
+ <div class="card"><h2>Daily score</h2><div class="row"><div class="big" id="score">–</div><div id="parts" class="mute" style="flex:2"></div></div></div>
+ <div class="card"><h2>Nutrition</h2><div class="big" id="h-kcal"></div><div class="bar"><i id="h-kb"></i></div><button id="gofood">Log a meal</button></div>
+ <div class="card"><h2>Sleep</h2><div class="big" id="sl-t"></div><div class="stage" id="sl-bar"></div><div class="mute" id="sl-leg"></div><div id="sl-tip" style="color:var(--warn)"></div></div>
+ <div class="card"><h2>Steps</h2><div class="big" id="st-t"></div><div class="bar"><i id="st-b"></i></div></div>
+ <div class="card"><h2>Heart rate</h2><div class="row"><div><div class="big" id="hr-t"></div><div class="mute" id="hr-r"></div></div><div id="hr-s" style="flex:1.4"></div></div></div>
+ <div class="card"><h2>Water</h2><div class="big" id="w-t" style="color:var(--water)"></div><div class="row"><button id="w-minus">− 250 ml</button><button id="w-plus">+ 250 ml</button></div></div>
+ <div class="card"><h2>Today’s habits</h2><div class="row"><label>Exercise done<select id="gym"><option value="">None yet</option><option>Gym A</option><option>Gym B</option><option>Home</option><option>Walk</option></select></label><label>Sugary drinks<select id="sugar"><option value="">Not logged</option><option>None</option><option>Had some</option></select></label></div></div>
+ <details class="card"><summary>Type your numbers</summary>
   <div class="row"><label>Weight kg<input id="weight" type="number" step="0.1" inputmode="decimal"></label><label>Steps<input id="steps" type="number" inputmode="numeric"></label></div>
   <div class="row"><label>Sleep hours<input id="sleep" type="number" step="0.1" inputmode="decimal"></label><label>Resting heart rate<input id="rhr" type="number" inputmode="numeric"></label></div>
-  <div class="row"><label>Exercise done<select id="gym"><option value="">None yet</option><option>Gym A</option><option>Gym B</option><option>Home</option><option>Walk</option></select></label><label>Sugary drinks today<select id="sugar"><option value="">Not logged</option><option>None</option><option>Had some</option></select></label></div>
+ </details>
+</section>
+
+<section id="v-food" hidden>
+ <div class="card"><div class="big" id="kt"></div><div class="bar"><i id="kb"></i></div>
+  <div class="row mute"><span id="pt"></span><span id="ct"></span><span id="ft"></span></div></div>
+ <div id="slots"></div>
+ <div class="card" id="addcard"><h2>Add food</h2>
+  <label>Meal<select id="slot"><option>Breakfast</option><option>Lunch</option><option>Snacks</option><option>Dinner</option></select></label>
+  <label>Note (helps accuracy)<input id="note" placeholder="e.g. 2 rotis, chicken curry, 1 spoon oil"></label>
+  <p><button class="pri" id="shoot">Take or choose a food photo</button><input type="file" accept="image/*" id="photo" hidden></p>
+  <img id="prev" alt="Your food photo" hidden style="width:100%;border-radius:14px">
+  <div id="est" class="mute" aria-live="polite"></div>
+  <label>Food<input id="fn"></label>
+  <div class="row"><label>kcal<input id="fk" type="number" inputmode="numeric" min="0"></label><label>Protein<input id="fp" type="number" inputmode="numeric" min="0"></label><label>Carbs<input id="fc" type="number" inputmode="numeric" min="0"></label><label>Fat<input id="ff" type="number" inputmode="numeric" min="0"></label></div>
+  <p><button id="add">Add to the day</button></p>
  </div>
 </section>
 
@@ -51,12 +64,11 @@ li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
 </section>
 
 <section id="v-prog" hidden>
- <div class="card"><h2>Weekly measurements (cm)</h2><div class="mute">Measure the same day each week, before breakfast. Saved to the date at the top.</div>
-  <div class="row"><label>Waist<input id="m-waist" type="number" step="0.1" inputmode="decimal"></label><label>Chest<input id="m-chest" type="number" step="0.1" inputmode="decimal"></label><label>Hips<input id="m-hips" type="number" step="0.1" inputmode="decimal"></label></div>
-  <div class="row"><label>Arm<input id="m-arm" type="number" step="0.1" inputmode="decimal"></label><label>Thigh<input id="m-thigh" type="number" step="0.1" inputmode="decimal"></label></div>
-  <div id="mhist"></div>
- </div>
- <div class="card"><h2>Weight</h2><div id="chart"></div><div class="mute" id="avg"></div></div>
+ <div class="card"><h2>Goal weight</h2><div id="gauge"></div></div>
+ <div class="card"><h2>Adherence, last 7 days</h2><div class="big" id="ad-t"></div><div id="ad"></div><div class="mute">Average of calories, steps and sleep against your targets, on logged days.</div></div>
+ <div class="card"><h2>Weight trend</h2><div id="chart"></div><div class="mute" id="avg"></div></div>
+ <div class="card"><h2>Body metrics</h2><div class="grid" id="body"></div></div>
+ <details class="card"><summary>Add weekly measurements (cm)</summary><div class="mute">Same day each week, before breakfast. Saved to the date at the top.</div><div class="grid" id="minputs"></div></details>
  <div class="card"><h2>Last 7 logged days</h2><div id="hist"></div></div>
 </section>
 
@@ -68,8 +80,11 @@ li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
   <div id="c-a" aria-live="polite" style="white-space:pre-wrap"></div>
  </div>
 </section>
-
 <section id="v-set" hidden>
+ <div class="card"><h2>Targets</h2>
+  <div class="row"><label>Calories<input id="s-kcal" type="number" inputmode="numeric"></label><label>Protein g<input id="s-prot" type="number" inputmode="numeric"></label><label>Goal kg<input id="s-goal" type="number" inputmode="decimal"></label></div>
+  <div class="row"><label>Steps<input id="s-steps" type="number" inputmode="numeric"></label><label>Sleep h<input id="s-hours" type="number" inputmode="decimal"></label><label>Water L<input id="s-water" type="number" step="0.1" inputmode="decimal"></label></div>
+ </div>
  <div class="card"><h2>Weekly reminder</h2><div class="mute">A notification at about 10am to add your measurements.</div>
   <label>Day<select id="s-remind"><option value="0">Off</option><option value="1">Sunday</option><option value="2">Monday</option><option value="3">Tuesday</option><option value="4">Wednesday</option><option value="5">Thursday</option><option value="6">Friday</option><option value="7">Saturday</option></select></label>
  </div>
@@ -79,11 +94,8 @@ li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
   <label>Secret word (same as in the script)<input id="s-secret" type="password" autocomplete="off"></label>
   <p><button id="mailtest">Send a test email now</button></p><div class="mute" id="mailmsg" aria-live="polite"></div>
  </div>
- <div class="card"><h2>Targets</h2>
-  <div class="row"><label>Calories a day<input id="s-kcal" type="number" inputmode="numeric"></label><label>Protein g<input id="s-prot" type="number" inputmode="numeric"></label><label>Goal kg<input id="s-goal" type="number" inputmode="decimal"></label></div>
- </div>
  <div class="card"><h2>Health Connect</h2>
-  <div class="mute">Reads steps, sleep, resting heart rate and weight for the last 7 days. In Google Health, turn on sharing to Health Connect first. Synced values replace typed ones.</div>
+  <div class="mute">Reads steps, sleep, heart rate and weight for the last 7 days. In Google Health, turn on sharing to Health Connect first. Synced values replace typed ones.</div>
   <p><button class="pri" id="hc">Connect and sync</button></p><div class="mute" id="hcmsg" aria-live="polite"></div>
  </div>
  <div class="card"><h2>Photo estimates</h2>
@@ -99,39 +111,102 @@ li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
  </div>
 </section>
 </main>
-<nav><button data-v="today" aria-selected="true">Today</button><button data-v="moves">Exercises</button><button data-v="prog">Progress</button><button data-v="coach">Coach</button><button data-v="set">Settings</button></nav>
+<nav><button data-v="home" aria-selected="true">Home</button><button data-v="food">Food</button><button data-v="moves">Moves</button><button data-v="prog">Progress</button><button data-v="coach">Coach</button></nav>
 <script>
 const $=i=>document.getElementById(i);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
-let days={};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-let cfg={kcal:1900,prot:130,goal:79,key:'',model:'gemini-flash-latest',remind:1,email:'',mailurl:'',secret:'',...load('fitcfg',{})};
-days=load('fitlog',{});
+let cfg={kcal:1900,prot:130,goal:79,steps:5000,hours:7,water:2.5,key:'',model:'gemini-flash-latest',remind:1,email:'',mailurl:'',secret:'',...load('fitcfg',{})};
+let days=load('fitlog',{});
 const F=['weight','steps','sleep','rhr','gym','sugar'];
+const PARTS=[['waist','Waist'],['chest','Chest'],['hips','Hips'],['neck','Neck'],['arm','Upper arm'],['thigh','Thigh']];
 $('day').value=iso(new Date());
 const cur=()=>days[$('day').value]||{};
-
-function render(){
- const d=cur(),m=d.meals||[];
- const k=m.reduce((a,x)=>a+(+x.kcal||0),0),p=m.reduce((a,x)=>a+(+x.protein||0),0);
- $('kt').textContent=Math.round(k)+' / about '+cfg.kcal+' kcal';$('pt').textContent=Math.round(p)+' / '+cfg.prot+' g protein';
- $('kb').style.width=Math.min(100,k/cfg.kcal*100)+'%';$('pb').style.width=Math.min(100,p/cfg.prot*100)+'%';
- $('meals').replaceChildren(...m.map((x,i)=>{const r=el('div',null,'row');r.style.marginTop='6px';
-  const t=el('span',x.name+' · '+x.kcal+' kcal · '+x.protein+' g');const b=el('button','Remove');b.style.flex='0 0 90px';
-  b.onclick=()=>save({meals:m.filter((_,j)=>j!==i)});r.append(t,b);return r}));
- F.forEach(f=>{if(document.activeElement!==$(f))$(f).value=d[f]??''});
- progress();
-}
-function persist(){try{localStorage.setItem('fitlog',JSON.stringify(days));$('status').textContent='Saved on this phone';return true}catch(e){$('status').textContent='Could not save. Storage may be full.';return false}}
+const keep=()=>localStorage.setItem('fitcfg',JSON.stringify(cfg));
+const sum=(m,k)=>(m||[]).reduce((a,x)=>a+(+x[k]||0),0);
+const num=v=>Math.round(v).toLocaleString('en-GB');
+const width=(id,v,max)=>$(id).style.width=Math.min(100,max>0?v/max*100:0)+'%';
+function persist(){try{localStorage.setItem('fitlog',JSON.stringify(days));$('status').textContent='';return true}catch(e){$('status').textContent='Could not save. Storage may be full.';return false}}
 function save(patch){const key=$('day').value;days[key]={...days[key],...patch};persist();render()}
+
+// Scores compare each logged number with its target; unlogged ones are left out.
+function scores(d){const out=[],k=sum(d?.meals,'kcal');
+ if(k)out.push(['Calories',Math.max(0,100-Math.abs(k-cfg.kcal)/cfg.kcal*100)]);
+ if(+d?.steps)out.push(['Steps',Math.min(100,d.steps/cfg.steps*100)]);
+ if(+d?.sleep)out.push(['Sleep',Math.min(100,d.sleep/cfg.hours*100)]);
+ return out}
+const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+const hm=h=>Math.floor(Math.round(h*60)/60)+'h '+Math.round(h*60)%60+'m';
+const STAGE={1:['Awake','#eef2f4'],7:['Awake','#eef2f4'],3:['Awake','#eef2f4'],4:['Light','#6f93e8'],5:['Deep','#2e55c9'],6:['REM','#a9d2fb'],2:['Asleep','#8b7fe0'],0:['Asleep','#8b7fe0']};
+
+function strip(){
+ $('strip').replaceChildren(...[6,5,4,3,2,1,0].map(i=>{const d=new Date();d.setDate(d.getDate()-i);const k=iso(d);
+  const b=el('button',d.toLocaleDateString('en-GB',{weekday:'short'}));b.append(el('b',d.getDate()));b.setAttribute('aria-selected',k===$('day').value);
+  b.onclick=()=>{$('day').value=k;render()};return b}));
+}
+function home(){
+ const d=cur(),s=scores(d),k=sum(d.meals,'kcal');
+ $('score').textContent=s.length?Math.round(mean(s.map(a=>a[1])))+'%':'–';
+ $('parts').replaceChildren(...(s.length?s.map(a=>el('div',a[0]+' '+Math.round(a[1])+'%')):[el('div','Log food, steps or sleep to see your score.')]));
+ $('h-kcal').replaceChildren(num(k),el('small',' / '+num(cfg.kcal)+' kcal'));width('h-kb',k,cfg.kcal);
+ $('sl-t').textContent=+d.sleep?hm(+d.sleep):'No data';
+ const st=d.stages||[],total=st.reduce((a,x)=>a+x[0],0),by={};
+ $('sl-bar').hidden=!st.length;
+ $('sl-bar').replaceChildren(...st.map(([min,t])=>{const [n,c]=STAGE[t]||STAGE[0];by[n]=(by[n]||0)+min;const e=el('i');e.style.cssText='width:'+min/total*100+'%;background:'+c;return e}));
+ $('sl-leg').replaceChildren(...Object.entries(by).map(([n,min])=>{const c=Object.values(STAGE).find(v=>v[0]===n)[1],w=el('span');const dot=el('span','● ');dot.style.color=c;w.style.marginRight='12px';w.append(dot,n+' '+hm(min/60));return w}));
+ $('sl-tip').textContent=+d.sleep&&d.sleep<6?'Short night. Do the short session or walk instead.':'';
+ $('st-t').replaceChildren(+d.steps?num(d.steps):'–',el('small',' / '+num(cfg.steps)));width('st-b',+d.steps||0,cfg.steps);
+ $('hr-t').replaceChildren(d.hr?String(d.hr):'–',el('small',' bpm'));$('hr-r').textContent=(d.hrAt?'Latest '+d.hrAt+'. ':'')+(d.rhr?'Resting '+d.rhr:'');
+ const v=d.hrSeries||[];
+ if(v.length>1){const lo=Math.min(...v),r=Math.max(...v)-lo||1;$('hr-s').innerHTML='<svg viewBox="0 0 120 50" aria-hidden="true"><polyline fill="none" stroke="var(--hr)" stroke-width="2" points="'+v.map((y,i)=>(2+i/(v.length-1)*116)+','+(46-(y-lo)/r*42)).join(' ')+'"/></svg>'}else $('hr-s').textContent='';
+ $('w-t').replaceChildren(((d.water||0)/1000).toFixed(2),el('small',' / '+cfg.water+' L'));
+}
+function food(){
+ const d=cur(),m=d.meals||[],k=sum(m,'kcal');
+ $('kt').replaceChildren(num(k),el('small',' of '+num(cfg.kcal)+' kcal, '+(k>cfg.kcal?num(k-cfg.kcal)+' over':num(cfg.kcal-k)+' left')));width('kb',k,cfg.kcal);
+ $('pt').textContent='Protein '+num(sum(m,'protein'))+' / '+cfg.prot+' g';$('ct').textContent='Carbs '+num(sum(m,'carbs'))+' g';$('ft').textContent='Fat '+num(sum(m,'fat'))+' g';
+ $('slots').replaceChildren(...['Breakfast','Lunch','Snacks','Dinner','Other'].map(slot=>{
+  const items=m.map((x,i)=>[x,i]).filter(([x])=>(x.slot||'Other')===slot);if(slot==='Other'&&!items.length)return '';
+  const c=el('div',null,'card'),head=el('div',null,'row'),title=el('div');title.append(el('h2',slot),el('div',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal':'Nothing logged yet','mute'));head.append(title);
+  if(slot!=='Other'){const plus=el('button','+','sq pri');plus.setAttribute('aria-label','Add '+slot);plus.onclick=()=>{$('slot').value=slot;$('addcard').scrollIntoView({behavior:'smooth'})};head.append(plus)}
+  c.append(head);
+  items.forEach(([x,i])=>{const r=el('div',null,'row');r.style.marginTop='8px';const b=el('button','✕','sq');b.setAttribute('aria-label','Remove '+x.name);b.onclick=()=>save({meals:m.filter((_,j)=>j!==i)});r.append(el('span',x.name+' · '+x.kcal+' kcal · '+x.protein+' g protein'),b);c.append(r)});
+  return c}));
+}
+function progress(){
+ const keys=Object.keys(days).sort(),w=keys.filter(k=>+days[k].weight>0).map(k=>[Date.parse(k),+days[k].weight,k]);
+ const g=+cfg.goal,start=w[0]?.[1],now=w.at(-1)?.[1];
+ const done=w.length&&start>g?Math.max(0,Math.min(1,(start-now)/(start-g))):0;
+ $('gauge').innerHTML='<svg viewBox="0 0 220 128" role="img" aria-label="Progress to goal weight"><g fill="none" stroke-width="16" stroke-linecap="round"><path d="M20 110A90 90 0 0 1 200 110" stroke="var(--line)"/>'+(done?'<path d="M20 110A90 90 0 0 1 200 110" stroke="var(--acc)" pathLength="100" stroke-dasharray="'+done*100+' 100"/>':'')+'</g><g text-anchor="middle" fill="var(--ink)"><text x="110" y="92" font-size="30" font-weight="700">'+(+now||'–')+'</text><text x="110" y="112" font-size="11" fill="var(--mute)">'+(w.length?(now-g>0?(now-g).toFixed(1)+' kg to '+g:'Goal reached'):'Log your weight')+'</text></g></svg>';
+ if(!w.length){$('chart').replaceChildren(el('div','Log your weight to see the trend.','mute'));$('avg').textContent=''}
+ else{const lo=Math.min(g,...w.map(a=>a[1]))-2,hi=Math.max(g,...w.map(a=>a[1]))+2,x0=w[0][0],span=Math.max(w.at(-1)[0]-x0,6048e5);
+  const X=t=>6+(t-x0)/span*308,Y=v=>8+(hi-v)/(hi-lo)*104;
+  $('chart').innerHTML='<svg viewBox="0 0 320 120" role="img" aria-label="Weight over time"><line x1="6" x2="314" stroke="var(--mute)" stroke-dasharray="4" y1="'+Y(g)+'" y2="'+Y(g)+'"/><polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="'+w.map(a=>X(a[0])+','+Y(a[1])).join(' ')+'"/>'+w.map(a=>'<circle r="3" fill="var(--acc)" cx="'+X(a[0])+'" cy="'+Y(a[1])+'"/>').join('')+'</svg>';
+  const r=w.filter(a=>w.at(-1)[0]-a[0]<6048e5);$('avg').textContent='7-day average '+mean(r.map(a=>a[1])).toFixed(1)+' kg. Dashed line is your goal.'}
+ const week=[6,5,4,3,2,1,0].map(i=>{const d=new Date();d.setDate(d.getDate()-i);const s=scores(days[iso(d)]);return [d.toLocaleDateString('en-GB',{weekday:'narrow'}),s.length?mean(s.map(a=>a[1])):null]});
+ const logged=week.filter(a=>a[1]!==null);$('ad-t').textContent=logged.length?Math.round(mean(logged.map(a=>a[1])))+'%':'–';
+ $('ad').innerHTML='<svg viewBox="0 0 280 120" role="img" aria-label="Daily score bars"><line x1="0" x2="280" y1="28" y2="28" stroke="var(--mute)" stroke-dasharray="4"/>'+week.map(([n,v],i)=>{const x=i*40+12;return (v!==null?'<rect x="'+x+'" width="16" rx="8" y="'+(100-Math.max(16,v*.9))+'" height="'+Math.max(16,v*.9)+'" fill="'+(v>=80?'var(--acc)':'var(--hr)')+'"/>':'<rect x="'+x+'" width="16" height="4" y="96" fill="var(--line)"/>')+'<text x="'+(x+8)+'" y="116" text-anchor="middle" font-size="11" fill="var(--mute)">'+n+'</text>'}).join('')+'</svg>';
+ const metric=(label,list,unit)=>{const box=el('div'),a=list.at(-1),b=list.at(-2);box.append(el('span',label),el('b',a?a+' '+unit:'–'));if(b){const diff=+(a-b).toFixed(1);box.append(el('small',(diff>0?'+':'')+diff+' since last','mute'))}return box};
+ $('body').replaceChildren(metric('Weight',w.map(a=>a[1]),'kg'),...PARTS.map(([k,n])=>metric(n,keys.map(d=>+days[d].m?.[k]).filter(Boolean),'cm')));
+ const md=cur().m||{};PARTS.forEach(([k])=>{const e=$('m-'+k);if(document.activeElement!==e)e.value=md[k]??''});
+ $('hist').replaceChildren(...keys.slice(-7).reverse().map(k=>{const d=days[k],kc=sum(d.meals,'kcal');
+  return el('p',k+': '+[kc?kc+' kcal':'',d.weight?d.weight+' kg':'',d.steps?d.steps+' steps':'',d.sleep?d.sleep+' h sleep':'',d.water?d.water/1000+' L water':'',d.gym||''].filter(Boolean).join(', '))}));
+}
+function render(){strip();home();food();F.forEach(f=>{if(document.activeElement!==$(f))$(f).value=cur()[f]??''});progress()}
+
+$('minputs').replaceChildren(...PARTS.map(([k,n])=>{const l=el('label',n),i=el('input');i.id='m-'+k;i.type='number';i.step='0.1';i.inputMode='decimal';i.onchange=()=>save({m:{...cur().m,[k]:i.value}});l.append(i);return l}));
 F.forEach(f=>$(f).onchange=()=>save({[f]:$(f).value}));
-$('day').onchange=()=>{if(!$('day').value)$('day').value=iso(new Date());render()};
+$('day').onchange=()=>{if(!$('day').value)$('day').value=today;render()};
+$('w-plus').onclick=()=>save({water:(cur().water||0)+250});
+$('w-minus').onclick=()=>save({water:Math.max(0,(cur().water||0)-250)});
+function view(v){['home','food','moves','prog','coach','set'].forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>view(b.dataset.v));
+$('gear').onclick=()=>view('set');$('gofood').onclick=()=>view('food');
 $('add').onclick=()=>{const name=$('fn').value.trim(),kcal=Math.round(+$('fk').value);
  if(!name||!(kcal>=0)||$('fk').value===''){$('est').textContent='Enter a food name and calories first.';return}
- save({meals:[...(cur().meals||[]),{name,kcal,protein:Math.round(+$('fp').value||0)}]});
- ['fn','fk','fp','note'].forEach(i=>$(i).value='');$('photo').value='';$('prev').hidden=true;$('est').textContent='Added.'};
-
+ save({meals:[...(cur().meals||[]),{slot:$('slot').value,name,kcal,protein:Math.round(+$('fp').value||0),carbs:Math.round(+$('fc').value||0),fat:Math.round(+$('ff').value||0)}]});
+ ['fn','fk','fp','fc','ff','note'].forEach(i=>$(i).value='');$('photo').value='';$('prev').hidden=true;$('est').textContent='Added.'};
 $('shoot').onclick=()=>$('photo').click();
 let ctl;
 $('photo').onchange=async()=>{
@@ -139,12 +214,12 @@ $('photo').onchange=async()=>{
  $('prev').src=URL.createObjectURL(f);$('prev').hidden=false;
  if(!cfg.key){$('est').textContent='Add your Gemini API key in Settings for photo estimates, or type the food below.';return}
  ctl?.abort();ctl=new AbortController();const mine=ctl;
- ['fn','fk','fp'].forEach(i=>$(i).value='');$('est').textContent='Looking at your food…';
+ ['fn','fk','fp','fc','ff'].forEach(i=>$(i).value='');$('est').textContent='Looking at your food…';
  const timer=setTimeout(()=>mine.abort(),60000);
  try{
   const r=await estimate(f,$('note').value,mine.signal);
   if(mine!==ctl)return;
-  $('fn').value=String(r.name||'');$('fk').value=Math.round(+r.kcal||0);$('fp').value=Math.round(+r.protein||0);
+  $('fn').value=String(r.name||'');$('fk').value=Math.round(+r.kcal||0);$('fp').value=Math.round(+r.protein||0);$('fc').value=Math.round(+r.carbs||0);$('ff').value=Math.round(+r.fat||0);
   $('est').textContent='Estimate only: '+String(r.detail||'')+' Correct the numbers, then tap Add.';
  }catch(e){if(mine!==ctl)return;
   $('est').textContent='No estimate: '+(e.name==='AbortError'?'it took too long':e.message)+'. You can type the food in below.'}
@@ -156,7 +231,7 @@ async function shrink(file){
  return c.toDataURL('image/jpeg',.8).split(',')[1];
 }
 async function estimate(file,note,signal){
- const text='Estimate the food in this photo for a calorie log. Use UK portion sizes and allow for cooking oil. The note from the person: "'+note+'". Reply with only JSON: {"name":"short meal name","kcal":number,"protein":number,"detail":"one sentence listing assumed portions"}. If there is no food, use kcal 0 and say so in detail.';
+ const text='Estimate the food in this photo for a calorie log. Use UK portion sizes and allow for cooking oil. The note from the person: "'+note+'". Reply with only JSON: {"name":"short meal name","kcal":number,"protein":number,"carbs":number,"fat":number,"detail":"one sentence listing assumed portions"}. If there is no food, use kcal 0 and say so in detail.';
  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',signal,
   headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
   body:JSON.stringify({contents:[{parts:[{text},{inline_data:{mime_type:'image/jpeg',data:await shrink(file)}}]}],generationConfig:{responseMimeType:'application/json'}})});
@@ -165,20 +240,64 @@ async function estimate(file,note,signal){
  try{return JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1))}catch(e){throw new Error('the answer could not be read')}
 }
 
-function progress(){
- const md=cur().m||{};['waist','chest','hips','arm','thigh'].forEach(k=>{const e=$('m-'+k);if(document.activeElement!==e)e.value=md[k]??''});
- $('mhist').replaceChildren(...Object.keys(days).sort().filter(k=>days[k].m&&Object.values(days[k].m).some(Boolean)).slice(-6).reverse().map(k=>el('p',k+': '+Object.entries(days[k].m).filter(a=>a[1]).map(a=>a[0]+' '+a[1]).join(', '))));
 
- const keys=Object.keys(days).sort(),w=keys.filter(k=>+days[k].weight>0).map(k=>[Date.parse(k),+days[k].weight,k]);
- if(!w.length){$('chart').replaceChildren(el('div','Log your weight to see the trend.','mute'));$('avg').textContent=''}
- else{const g=+cfg.goal,st=w[0][1],lo=Math.min(g,...w.map(a=>a[1]))-2,hi=Math.max(g,...w.map(a=>a[1]))+2,x0=w[0][0],span=Math.max(w.at(-1)[0]-x0,6048e5);
-  const X=t=>34+(t-x0)/span*276,Y=v=>10+(hi-v)/(hi-lo)*120;
-  $('chart').innerHTML='<svg viewBox="0 0 320 150" role="img" aria-label="Weight over time"><g stroke="var(--line)"><line x1="34" x2="314" y1="'+Y(st)+'" y2="'+Y(st)+'"/><line x1="34" x2="314" stroke-dasharray="4" y1="'+Y(g)+'" y2="'+Y(g)+'"/></g><g fill="var(--mute)" font-size="10"><text x="0" y="'+(Y(st)+3)+'">'+st+' kg</text><text x="0" y="'+(Y(g)+3)+'">'+g+' kg</text><text x="34" y="147">'+w[0][2].slice(5)+'</text><text x="314" y="147" text-anchor="end">'+w.at(-1)[2].slice(5)+'</text></g><polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="'+w.map(a=>X(a[0])+','+Y(a[1])).join(' ')+'"/>'+w.map(a=>'<circle r="3" fill="var(--acc)" cx="'+X(a[0])+'" cy="'+Y(a[1])+'"/>').join('')+'</svg>';
-  const end=w.at(-1)[0],r=w.filter(a=>end-a[0]<6048e5);
-  $('avg').textContent='7-day average: '+(r.reduce((s,a)=>s+a[1],0)/r.length).toFixed(1)+' kg. Dashed line is your goal.'}
- $('hist').replaceChildren(...keys.slice(-7).reverse().map(k=>{const d=days[k],kc=(d.meals||[]).reduce((a,x)=>a+(+x.kcal||0),0);
-  return el('p',k+': '+[kc?kc+' kcal':'',d.weight?d.weight+' kg':'',d.steps?d.steps+' steps':'',d.sleep?d.sleep+' h sleep':'',d.rhr?'RHR '+d.rhr:'',d.gym||''].filter(Boolean).join(', '))}));
+// Last n days as compact data for the coach and the email.
+function recent(n){const out={};for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=iso(d),x=days[k];if(!x)continue;
+ const {meals,stages,hrSeries,hr,hrAt,...rest}=x;out[k]={...rest,...(meals?.length?{kcal:sum(meals,'kcal'),protein:sum(meals,'protein'),foods:meals.map(v=>v.name).slice(0,8)}:{})}}return out}
+async function coach(question){
+ if(!cfg.key){$('c-a').textContent='Add your Gemini API key in Settings first.';return}
+ const btns=['c-today','c-week','c-ask'].map($);btns.forEach(b=>b.disabled=true);$('c-a').textContent='Thinking…';
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),60000);
+ const rules='You are a supportive fitness coach for an adult beginner. Plan: gym on two evenings and one weekend day (Gym A: leg press, chest press, lat pulldown, dumbbell Romanian deadlift, plank. Gym B: squat to bench, shoulder press, seated row, leg curl, glute bridge), walking on other days, short sessions after bad nights. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Be short, specific and plain, no markdown. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero.';
+ try{
+  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
+   body:JSON.stringify({systemInstruction:{parts:[{text:rules}]},contents:[{parts:[{text:'Today is '+iso(new Date())+'. My log: '+JSON.stringify(recent(14))+'\n\n'+question}]}]})});
+  if(!res.ok)throw new Error(res.status===429?'free limit reached, try later':'check your key and model in Settings (error '+res.status+')');
+  const t=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
+  $('c-a').textContent=t||'No answer. Try asking again.';
+ }catch(e){$('c-a').textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message)+'.'}
+ finally{clearTimeout(timer);btns.forEach(b=>b.disabled=false)}
 }
+$('c-today').onclick=()=>coach('Give me my plan for today: training, steps, and meal ideas (I eat chicken, vegetables, eggs and dairy).');
+$('c-week').onclick=()=>coach('Review my last 7 days: what went well, what to change, and three actions for next week.');
+$('c-ask').onclick=()=>{const q=$('c-q').value.trim();if(q)coach(q)};
+
+// Weekly email: the app uploads the numbers, the person's own Apps Script sends them.
+async function mail(test){
+ if(!cfg.mailurl||!cfg.secret||!cfg.email){if(test)$('mailmsg').textContent='Fill in your email, the URL and the secret word first.';return}
+ if(!cfg.mailurl.startsWith('https://script.google.com/')){$('mailmsg').textContent='The URL should start with https://script.google.com/';return}
+ if(test)$('mailmsg').textContent='Sending…';
+ try{const res=await fetch(cfg.mailurl,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({secret:cfg.secret,email:cfg.email,sendNow:test,goal:cfg.goal,kcal:cfg.kcal,days:recent(14)})});
+  const r=await res.json();if(!r.ok)throw new Error(r.error||'rejected');
+  $('mailmsg').textContent=test?'Sent. Check your inbox.':'Summary data updated for your weekly email.'}
+ catch(e){$('mailmsg').textContent='Could not send: '+e.message+'. Check the URL, secret word and script setup.'}
+}
+$('mailtest').onclick=()=>mail(true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)mail(false)});
+mail(false);
+
+['kcal','prot','goal','steps','hours','water','key','model','email','mailurl','secret'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
+ cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||'gemini-flash-latest':+v>0?+v:cfg[k];e.value=cfg[k];keep();render()}});
+const remind=()=>window.Health?.remind?.(+cfg.remind);
+$('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remind').value;keep();remind()};
+remind();
+$('exp').onclick=()=>{$('bk').value=JSON.stringify(days);$('bk').select();
+ $('bkmsg').textContent=document.execCommand('copy')?'Copied. Paste it into a note or email to yourself.':'Select the text above and copy it.'};
+$('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);
+ if(!d||Array.isArray(d)||!Object.keys(d).every(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&d[k]&&typeof d[k]==='object'))throw 0;
+ days={...days,...d};if(persist()){render();$('bkmsg').textContent='Restored.'}}catch(e){$('bkmsg').textContent='That is not a backup from this app.'}};
+let today=iso(new Date());
+document.addEventListener('visibilitychange',()=>{const n=iso(new Date());if(!document.hidden&&n!==today){if($('day').value===today)$('day').value=n;today=n;render()}});
+$('status').textContent='Your log stays on this phone';
+window.onHealth=r=>{
+ if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer. Type your numbers in instead.':r.status==='denied'?'Not connected. Tap the button, or allow Dream Body in Health Connect settings.':'Could not read Health Connect. Try again.';return}
+ let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
+ if(persist()){render();$('hcmsg').textContent=n?'Synced '+n+' days at '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.':'Connected, but no data found yet.'+(r.failed?' Some items could not be read.':'')}
+};
+$('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.Health?.sync()});
+window.Health?.sync();
+render();
 
 /* joints: head, shoulder, elbow, hand, hip, knee, foot */
 const M={
@@ -214,66 +333,5 @@ function draw(){
 setInterval(()=>{if(!$('v-moves').hidden&&!still)draw()},60);
 Object.keys(SETS).forEach(n=>{const b=el('button',n);b.onclick=()=>showSet(n);$('sets').append(b)});
 showSet('Gym A');
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
- ['today','moves','prog','coach','set'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);scrollTo(0,0)});
 
-const keep=()=>localStorage.setItem('fitcfg',JSON.stringify(cfg));
-['waist','chest','hips','arm','thigh'].forEach(k=>$('m-'+k).onchange=()=>save({m:{...cur().m,[k]:$('m-'+k).value}}));
-
-// Last n days as compact data for the coach and the email.
-function recent(n){const out={};for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=iso(d),x=days[k];if(!x)continue;
- const {meals,...rest}=x;out[k]={...rest,...(meals?.length?{kcal:meals.reduce((a,v)=>a+(+v.kcal||0),0),protein:meals.reduce((a,v)=>a+(+v.protein||0),0),foods:meals.map(v=>v.name).slice(0,8)}:{})}}return out}
-async function coach(question){
- if(!cfg.key){$('c-a').textContent='Add your Gemini API key in Settings first.';return}
- const btns=['c-today','c-week','c-ask'].map($);btns.forEach(b=>b.disabled=true);$('c-a').textContent='Thinking…';
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),60000);
- const rules='You are a supportive fitness coach for an adult beginner. Plan: gym on two evenings and one weekend day (Gym A: leg press, chest press, lat pulldown, dumbbell Romanian deadlift, plank. Gym B: squat to bench, shoulder press, seated row, leg curl, glute bridge), walking on other days, short sessions after bad nights. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Be short, specific and plain, no markdown. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero.';
- try{
-  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
-   body:JSON.stringify({systemInstruction:{parts:[{text:rules}]},contents:[{parts:[{text:'Today is '+iso(new Date())+'. My log: '+JSON.stringify(recent(14))+'\n\n'+question}]}]})});
-  if(!res.ok)throw new Error(res.status===429?'free limit reached, try later':'check your key and model in Settings (error '+res.status+')');
-  const t=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
-  $('c-a').textContent=t||'No answer. Try asking again.';
- }catch(e){$('c-a').textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message)+'.'}
- finally{clearTimeout(timer);btns.forEach(b=>b.disabled=false)}
-}
-$('c-today').onclick=()=>coach('Give me my plan for today: training, steps, and meal ideas (I eat chicken, vegetables, eggs and dairy).');
-$('c-week').onclick=()=>coach('Review my last 7 days: what went well, what to change, and three actions for next week.');
-$('c-ask').onclick=()=>{const q=$('c-q').value.trim();if(q)coach(q)};
-
-// Weekly email: the app uploads the numbers, the person's own Apps Script sends them.
-async function mail(test){
- if(!cfg.mailurl||!cfg.secret||!cfg.email){if(test)$('mailmsg').textContent='Fill in your email, the URL and the secret word first.';return}
- if(!cfg.mailurl.startsWith('https://script.google.com/')){$('mailmsg').textContent='The URL should start with https://script.google.com/';return}
- if(test)$('mailmsg').textContent='Sending…';
- try{const res=await fetch(cfg.mailurl,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({secret:cfg.secret,email:cfg.email,sendNow:test,goal:cfg.goal,kcal:cfg.kcal,days:recent(14)})});
-  const r=await res.json();if(!r.ok)throw new Error(r.error||'rejected');
-  $('mailmsg').textContent=test?'Sent. Check your inbox.':'Summary data updated for your weekly email.'}
- catch(e){$('mailmsg').textContent='Could not send: '+e.message+'. Check the URL, secret word and script setup.'}
-}
-$('mailtest').onclick=()=>mail(true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)mail(false)});
-mail(false);
-const remind=()=>window.Health?.remind?.(+cfg.remind);
-$('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remind').value;keep();remind()};
-remind();
-['kcal','prot','goal','key','model','email','mailurl','secret'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
- cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||'gemini-flash-latest':+v>0?+v:cfg[k];e.value=cfg[k];keep();render()}});
-$('exp').onclick=()=>{$('bk').value=JSON.stringify(days);$('bk').select();
- $('bkmsg').textContent=document.execCommand('copy')?'Copied. Paste it into a note or email to yourself.':'Select the text above and copy it.'};
-$('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);
- if(!d||Array.isArray(d)||!Object.keys(d).every(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&d[k]&&typeof d[k]==='object'))throw 0;
- days={...days,...d};if(persist()){render();$('bkmsg').textContent='Restored.'}}catch(e){$('bkmsg').textContent='That is not a backup from this app.'}};
-let today=iso(new Date());
-document.addEventListener('visibilitychange',()=>{const n=iso(new Date());if(!document.hidden&&n!==today){if($('day').value===today)$('day').value=n;today=n;render()}});
-$('status').textContent='Your log stays on this phone';
-window.onHealth=r=>{
- if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer. Type your numbers in instead.':r.status==='denied'?'Not connected. Tap the button, or allow Dream Body in Health Connect settings.':'Could not read Health Connect. Try again.';return}
- let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
- if(persist()){render();$('hcmsg').textContent=n?'Synced '+n+' days at '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'.':'Connected, but no data found yet.'+(r.failed?' Some items could not be read.':'')}
-};
-$('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.Health?.sync()});
-window.Health?.sync();
-render();
 </script></body></html>
