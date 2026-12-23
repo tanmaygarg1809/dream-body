@@ -14,8 +14,9 @@ public class PrivacyActivity extends Activity {
         text.setPadding(pad, pad * 3, pad, pad);
         text.setTextSize(18);
         text.setText("Dream Body reads your steps, sleep, resting heart rate and weight to show them "
-                + "in your log. They are stored only on this phone and are not sent anywhere. "
-                + "Food photos and their notes are sent to Google Gemini only if you add your own API key.");
+                + "in your log. They are stored on this phone. "
+                + "If you use the AI coach, your recent log is sent to Google Gemini. If you set up the weekly email, "
+                + "it is sent to your own Google script. Food photos go to Gemini when you ask for an estimate.");
         setContentView(text);
     }
 }

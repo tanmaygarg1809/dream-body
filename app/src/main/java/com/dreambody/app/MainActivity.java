@@ -3,6 +3,7 @@ package com.dreambody.app;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +24,7 @@ import java.io.File;
 public class MainActivity extends Activity {
     private static final int PICK_PHOTO = 1;
     private static final int HEALTH = 2;
+    private static final int NOTIFY = 3;
     private ValueCallback<Uri[]> pending;
     private File cameraFile;
     private WebView web;
@@ -76,9 +78,22 @@ public class MainActivity extends Activity {
             public void sync() {
                 runOnUiThread(() -> health(false));
             }
+
+            @JavascriptInterface
+            public void remind(int day) {
+                runOnUiThread(() -> setReminder(day));
+            }
         }, "Health");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    private void setReminder(int day) {
+        Reminder.save(this, day);
+        if (day > 0 && Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIFY);
+        }
     }
 
     /** ask: true when the person tapped the button, so we may show the permission screen. */

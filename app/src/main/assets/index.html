@@ -13,6 +13,7 @@ input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card
 button{cursor:pointer}.pri{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
 label{font-size:13px;color:var(--mute);display:block}
 .bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--acc);width:0}
+nav button{padding:8px 2px;font-size:13px;min-width:0}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;padding:8px;background:var(--card);border-top:1px solid var(--line)}
 nav button[aria-selected=true],.seg button[aria-selected=true]{background:var(--acc);color:var(--on)}
 .seg{display:flex;gap:6px}svg{width:100%;height:auto;display:block}
@@ -50,11 +51,34 @@ li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
 </section>
 
 <section id="v-prog" hidden>
+ <div class="card"><h2>Weekly measurements (cm)</h2><div class="mute">Measure the same day each week, before breakfast. Saved to the date at the top.</div>
+  <div class="row"><label>Waist<input id="m-waist" type="number" step="0.1" inputmode="decimal"></label><label>Chest<input id="m-chest" type="number" step="0.1" inputmode="decimal"></label><label>Hips<input id="m-hips" type="number" step="0.1" inputmode="decimal"></label></div>
+  <div class="row"><label>Arm<input id="m-arm" type="number" step="0.1" inputmode="decimal"></label><label>Thigh<input id="m-thigh" type="number" step="0.1" inputmode="decimal"></label></div>
+  <div id="mhist"></div>
+ </div>
  <div class="card"><h2>Weight</h2><div id="chart"></div><div class="mute" id="avg"></div></div>
  <div class="card"><h2>Last 7 logged days</h2><div id="hist"></div></div>
 </section>
 
+<section id="v-coach" hidden>
+ <div class="card"><h2>AI coach</h2><div class="mute">Uses your last 14 days. Sent to Google Gemini when you tap. Not medical advice.</div>
+  <p class="row"><button id="c-today">Plan my day</button><button id="c-week">Review my week</button></p>
+  <label>Ask anything<textarea id="c-q" rows="3" placeholder="e.g. I slept 3 hours, should I train tonight?"></textarea></label>
+  <p><button class="pri" id="c-ask">Ask coach</button></p>
+  <div id="c-a" aria-live="polite" style="white-space:pre-wrap"></div>
+ </div>
+</section>
+
 <section id="v-set" hidden>
+ <div class="card"><h2>Weekly reminder</h2><div class="mute">A notification at about 10am to add your measurements.</div>
+  <label>Day<select id="s-remind"><option value="0">Off</option><option value="1">Sunday</option><option value="2">Monday</option><option value="3">Tuesday</option><option value="4">Wednesday</option><option value="5">Thursday</option><option value="6">Friday</option><option value="7">Saturday</option></select></label>
+ </div>
+ <div class="card"><h2>Weekly email summary</h2><div class="mute">Needs a one-time setup in your Google account (see the README on GitHub). The email uses the data from the last time you opened the app.</div>
+  <label>Your email<input id="s-email" type="email" autocomplete="off"></label>
+  <label>Script web app URL<input id="s-mailurl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <label>Secret word (same as in the script)<input id="s-secret" type="password" autocomplete="off"></label>
+  <p><button id="mailtest">Send a test email now</button></p><div class="mute" id="mailmsg" aria-live="polite"></div>
+ </div>
  <div class="card"><h2>Targets</h2>
   <div class="row"><label>Calories a day<input id="s-kcal" type="number" inputmode="numeric"></label><label>Protein g<input id="s-prot" type="number" inputmode="numeric"></label><label>Goal kg<input id="s-goal" type="number" inputmode="decimal"></label></div>
  </div>
@@ -75,14 +99,14 @@ li{margin:2px 0}ul{padding-left:18px;margin:6px 0}
  </div>
 </section>
 </main>
-<nav><button data-v="today" aria-selected="true">Today</button><button data-v="moves">Exercises</button><button data-v="prog">Progress</button><button data-v="set">Settings</button></nav>
+<nav><button data-v="today" aria-selected="true">Today</button><button data-v="moves">Exercises</button><button data-v="prog">Progress</button><button data-v="coach">Coach</button><button data-v="set">Settings</button></nav>
 <script>
 const $=i=>document.getElementById(i);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
 let days={};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-let cfg={kcal:1900,prot:130,goal:79,key:'',model:'gemini-flash-latest',...load('fitcfg',{})};
+let cfg={kcal:1900,prot:130,goal:79,key:'',model:'gemini-flash-latest',remind:1,email:'',mailurl:'',secret:'',...load('fitcfg',{})};
 days=load('fitlog',{});
 const F=['weight','steps','sleep','rhr','gym','sugar'];
 $('day').value=iso(new Date());
@@ -142,6 +166,9 @@ async function estimate(file,note,signal){
 }
 
 function progress(){
+ const md=cur().m||{};['waist','chest','hips','arm','thigh'].forEach(k=>{const e=$('m-'+k);if(document.activeElement!==e)e.value=md[k]??''});
+ $('mhist').replaceChildren(...Object.keys(days).sort().filter(k=>days[k].m&&Object.values(days[k].m).some(Boolean)).slice(-6).reverse().map(k=>el('p',k+': '+Object.entries(days[k].m).filter(a=>a[1]).map(a=>a[0]+' '+a[1]).join(', '))));
+
  const keys=Object.keys(days).sort(),w=keys.filter(k=>+days[k].weight>0).map(k=>[Date.parse(k),+days[k].weight,k]);
  if(!w.length){$('chart').replaceChildren(el('div','Log your weight to see the trend.','mute'));$('avg').textContent=''}
  else{const g=+cfg.goal,st=w[0][1],lo=Math.min(g,...w.map(a=>a[1]))-2,hi=Math.max(g,...w.map(a=>a[1]))+2,x0=w[0][0],span=Math.max(w.at(-1)[0]-x0,6048e5);
@@ -188,11 +215,50 @@ setInterval(()=>{if(!$('v-moves').hidden&&!still)draw()},60);
 Object.keys(SETS).forEach(n=>{const b=el('button',n);b.onclick=()=>showSet(n);$('sets').append(b)});
 showSet('Gym A');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
- ['today','moves','prog','set'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);scrollTo(0,0)});
+ ['today','moves','prog','coach','set'].forEach(v=>$('v-'+v).hidden=v!==b.dataset.v);scrollTo(0,0)});
 
 const keep=()=>localStorage.setItem('fitcfg',JSON.stringify(cfg));
-['kcal','prot','goal','key','model'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
- cfg[k]=k==='key'?v:k==='model'?v||'gemini-flash-latest':+v>0?+v:cfg[k];e.value=cfg[k];keep();render()}});
+['waist','chest','hips','arm','thigh'].forEach(k=>$('m-'+k).onchange=()=>save({m:{...cur().m,[k]:$('m-'+k).value}}));
+
+// Last n days as compact data for the coach and the email.
+function recent(n){const out={};for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=iso(d),x=days[k];if(!x)continue;
+ const {meals,...rest}=x;out[k]={...rest,...(meals?.length?{kcal:meals.reduce((a,v)=>a+(+v.kcal||0),0),protein:meals.reduce((a,v)=>a+(+v.protein||0),0),foods:meals.map(v=>v.name).slice(0,8)}:{})}}return out}
+async function coach(question){
+ if(!cfg.key){$('c-a').textContent='Add your Gemini API key in Settings first.';return}
+ const btns=['c-today','c-week','c-ask'].map($);btns.forEach(b=>b.disabled=true);$('c-a').textContent='Thinking…';
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),60000);
+ const rules='You are a supportive fitness coach for an adult beginner. Plan: gym on two evenings and one weekend day (Gym A: leg press, chest press, lat pulldown, dumbbell Romanian deadlift, plank. Gym B: squat to bench, shoulder press, seated row, leg curl, glute bridge), walking on other days, short sessions after bad nights. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Be short, specific and plain, no markdown. Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero.';
+ try{
+  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cfg.model)+':generateContent',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
+   body:JSON.stringify({systemInstruction:{parts:[{text:rules}]},contents:[{parts:[{text:'Today is '+iso(new Date())+'. My log: '+JSON.stringify(recent(14))+'\n\n'+question}]}]})});
+  if(!res.ok)throw new Error(res.status===429?'free limit reached, try later':'check your key and model in Settings (error '+res.status+')');
+  const t=(await res.json()).candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
+  $('c-a').textContent=t||'No answer. Try asking again.';
+ }catch(e){$('c-a').textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message)+'.'}
+ finally{clearTimeout(timer);btns.forEach(b=>b.disabled=false)}
+}
+$('c-today').onclick=()=>coach('Give me my plan for today: training, steps, and meal ideas (I eat chicken, vegetables, eggs and dairy).');
+$('c-week').onclick=()=>coach('Review my last 7 days: what went well, what to change, and three actions for next week.');
+$('c-ask').onclick=()=>{const q=$('c-q').value.trim();if(q)coach(q)};
+
+// Weekly email: the app uploads the numbers, the person's own Apps Script sends them.
+async function mail(test){
+ if(!cfg.mailurl||!cfg.secret||!cfg.email){if(test)$('mailmsg').textContent='Fill in your email, the URL and the secret word first.';return}
+ if(!cfg.mailurl.startsWith('https://script.google.com/')){$('mailmsg').textContent='The URL should start with https://script.google.com/';return}
+ if(test)$('mailmsg').textContent='Sending…';
+ try{const res=await fetch(cfg.mailurl,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({secret:cfg.secret,email:cfg.email,sendNow:test,goal:cfg.goal,kcal:cfg.kcal,days:recent(14)})});
+  const r=await res.json();if(!r.ok)throw new Error(r.error||'rejected');
+  $('mailmsg').textContent=test?'Sent. Check your inbox.':'Summary data updated for your weekly email.'}
+ catch(e){$('mailmsg').textContent='Could not send: '+e.message+'. Check the URL, secret word and script setup.'}
+}
+$('mailtest').onclick=()=>mail(true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)mail(false)});
+mail(false);
+const remind=()=>window.Health?.remind?.(+cfg.remind);
+$('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remind').value;keep();remind()};
+remind();
+['kcal','prot','goal','key','model','email','mailurl','secret'].forEach(k=>{const e=$('s-'+k);e.value=cfg[k];e.onchange=()=>{const v=e.value.trim();
+ cfg[k]=['key','email','mailurl','secret'].includes(k)?v:k==='model'?v||'gemini-flash-latest':+v>0?+v:cfg[k];e.value=cfg[k];keep();render()}});
 $('exp').onclick=()=>{$('bk').value=JSON.stringify(days);$('bk').select();
  $('bkmsg').textContent=document.execCommand('copy')?'Copied. Paste it into a note or email to yourself.':'Select the text above and copy it.'};
 $('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);

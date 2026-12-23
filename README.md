@@ -22,6 +22,22 @@ Steps, sleep, resting heart rate and weight for the last 7 days then update when
 Create a key at <https://aistudio.google.com/apikey> and paste it into the app's Settings tab.
 The key stays on your phone. Never commit it to this repository. Estimates are rough.
 
+## AI coach
+
+With your Gemini key saved, the Coach tab plans your day, reviews your week and answers questions.
+
+## Weekly email (one-time setup, about 5 minutes, easiest on a computer)
+
+1. Go to <https://script.google.com>, create a new project and paste in [`email/Code.gs`](email/Code.gs).
+2. In Project Settings, set the time zone, then add a script property `SECRET` with a long word you make up.
+   Optionally add `GEMINI_KEY` for AI comments in the email.
+3. In the editor, choose `createWeeklyTrigger`, press **Run** and approve the permissions.
+4. Choose **Deploy > New deployment > Web app**. Execute as **Me**, access **Anyone**. Copy the URL.
+5. In the app's Settings, enter your email, the URL and the same secret word, then send a test email.
+
+"Anyone" lets the app reach the script, and the secret word stops other people using it.
+Never commit the URL, secret or key here. The email arrives Sundays about 7pm, using data from your last app visit.
+
 ## Updating
 
 Copy your log from Settings before installing a new version, in case Android asks you to uninstall first.
