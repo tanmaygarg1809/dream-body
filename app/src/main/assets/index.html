@@ -97,7 +97,7 @@ section{animation:in .2s}
  <button data-v="progress"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</button>
 </nav>
 <div id="veil" hidden></div><div id="sheet" role="dialog" aria-modal="true" hidden></div><div id="toast" role="status" hidden></div>
-<input type="file" accept="image/*" id="photo" hidden>
+<input type="file" accept="image/*" id="photo" hidden><input type="file" accept="image/*" capture="environment" id="camera" hidden>
 <script>
 const $=i=>document.getElementById(i);
 function el(tag,props,...kids){const e=document.createElement(tag);for(const [k,v] of Object.entries(props||{})){if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k.startsWith('on'))e[k]=v;else e.setAttribute(k,v)}e.append(...kids.filter(x=>x!==null&&x!==undefined&&x!==false));return e}
@@ -145,6 +145,22 @@ function scores(d){const out=[],k=sum(d?.meals,'kcal');
 const weights=()=>Object.keys(days).sort().filter(k=>+days[k].weight>0).map(k=>[Date.parse(k),+days[k].weight,k]);
 
 /* home */
+function streak(){let n=0;for(let i=days[today]?.meals?.length?0:1;days[iso(ago(i))]?.meals?.length;i++)n++;return n}
+function nudge(d,k){
+ if(day!==today)return null;
+ const left=cfg.kcal-k,p=Math.round(cfg.prot-sum(d.meals,'protein')),n=streak(),lines=[];
+ if(k&&p>15&&left>150)lines.push('Still to go today: '+p+' g protein. Good picks: chicken, eggs, Greek yoghurt or paneer.');
+ else if(k&&left<0)lines.push('You are over today’s target. One day does not undo your week; carry on as normal tomorrow.');
+ if(n>1)lines.push('🔥 '+n+' days of food logging in a row.');
+ return lines.length?div('card',...lines.map(t=>div('',t))):null;
+}
+function pace(w,g){
+ if(w.length<3||w.at(-1)[0]-w[0][0]<12096e5)return 'Log your weight for 2 weeks to see when you are likely to reach your goal.';
+ const [t0,a]=w[0],[t1,b]=w.at(-1),week=(a-b)/((t1-t0)/6048e5);
+ if(b<=g)return 'You have reached your goal weight.';
+ if(week<=0.05)return 'Your weight is not coming down yet. Check portions and daily steps.';
+ return 'Losing about '+week.toFixed(1)+' kg a week. At this pace you reach '+g+' kg around '+new Date(t1+(b-g)/week*6048e5).toLocaleDateString('en-GB',{month:'long',year:'numeric'})+'.';
+}
 function home(){
  const d=cur(),k=sum(d.meals,'kcal'),s=scores(d),w=weights().at(-1),bmi=w?w[1]/(cfg.height/100)**2:0;
  const mini=(label,value,sub,fn)=>el('div',{class:'mini tap',onclick:fn},el('h2',{},label),el('b',{},value),el('span',{class:'mute'},sub));
@@ -154,18 +170,65 @@ function home(){
  const series=d.hrSeries||[],lo=Math.min(...series),range=Math.max(...series)-lo||1;
  $('v-home').replaceChildren(
   div('three',mini('Steps',+d.steps?num(d.steps):'–','of '+num(cfg.steps),metricsSheet),mini('Water',((d.water||0)/1000).toFixed(2)+' L','tap +250 ml',()=>{save({water:(cur().water||0)+250});toast('Added 250 ml')}),mini('Weight',+d.weight?d.weight+' kg':'–',+d.weight?'today':'tap to log',metricsSheet)),
-  card('Nutrition',()=>view('food'),big(num(k),'kcal eaten'),div('mute',k>cfg.kcal?num(k-cfg.kcal)+' over target':num(cfg.kcal-k)+' kcal left'),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
+  card('Nutrition',()=>view('food'),div('row',div('grow',big(num(k),'kcal eaten')),btn('📷 Snap food',e=>{e.stopPropagation();snap()},'pri')),div('mute',k>cfg.kcal?num(k-cfg.kcal)+' over target':num(cfg.kcal-k)+' kcal left'),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:10px'},n+' '+num(sum(d.meals,f))+'/'+t+'g',bar(sum(d.meals,f),t,'var(--gold)'))))),
+  nudge(d,k),
   card('Workout',()=>view('workout'),div('row',div('grow',el('b',{},d.gym?d.gym+' logged':'Start logging your workout'),div('mute',d.gym?Object.values(d.sets||{}).flat().length+' sets':planFor()?'Planned: '+planFor():'Walking day')),el('span',{class:'big'},'›'))),
   card('Daily score',null,div('row',html('','<svg width="84" height="84" viewBox="0 0 36 36" role="img" aria-label="Daily score '+ring+' percent"><circle cx="18" cy="18" r="15" fill="none" stroke="var(--line)" stroke-width="4"/><circle cx="18" cy="18" r="15" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="'+ring+' 100" transform="rotate(-90 18 18)" opacity="'+(ring?1:0)+'"/><text x="18" y="21" text-anchor="middle" font-size="9" fill="var(--ink)">'+(s.length?ring+'%':'–')+'</text></svg>'),
     div('grow mute',...(s.length?s.map(a=>div('',a[0]+' '+Math.round(a[1])+'%')):['Log food, steps or sleep to get a score.'])))),
-  card('Sleep',metricsSheet,big(+d.sleep?hm(+d.sleep):'–',+d.sleep?'':'no data yet'),stages.length?div('stage',...stages.map(([m,t])=>el('i',{style:'width:'+m/total*100+'%;background:'+(names[t]||[0,'#8b7fe0'])[1]}))):null,
+  card('Sleep · tap for day, week, month',()=>{sleepTab='Day';sleepSheet()},big(+d.sleep?hm(+d.sleep):'–',+d.sleep?'':'no data yet'),stages.length?div('stage',...stages.map(([m,t])=>el('i',{style:'width:'+m/total*100+'%;background:'+(names[t]||[0,'#8b7fe0'])[1]}))):null,
    div('chips mute',...Object.entries(by).map(([n,v])=>el('span',{},el('span',{style:'color:'+v.c},'● '),n+' '+hm(v.m/60)))),+d.sleep&&d.sleep<6?el('div',{style:'color:var(--warn);margin-top:6px'},'Short night. Keep today’s session light.'):null),
   card('Heart rate',metricsSheet,div('row',div('grow',big(d.hr||'–','bpm'),div('mute',(d.hrAt?'At '+d.hrAt+'. ':'')+(d.rhr?'Resting '+d.rhr:''))),
     series.length>1?html('','<svg width="140" height="50" viewBox="0 0 120 50" aria-hidden="true"><polyline fill="none" stroke="var(--red)" stroke-width="2" points="'+series.map((y,i)=>(2+i/(series.length-1)*116)+','+(46-(y-lo)/range*42)).join(' ')+'"/></svg>'):null)),
   w?card('Body mass index',()=>view('progress'),div('row',div('grow',big(bmi.toFixed(1),'BMI')),el('b',{style:'color:'+(bmi<25?'var(--acc)':bmi<30?'var(--warn)':'var(--red)')},bmi<18.5?'Underweight':bmi<25?'Healthy range':bmi<30?'Overweight':'Obese range')),bar(bmi-15,25,bmi<25?'':bmi<30?'var(--warn)':'var(--red)')):null,
   card('Habits',null,div('mute','Sugary drinks today'),el('div',{class:'chips',style:'margin-top:8px'},...['None','Had some'].map(v=>el('button',{'aria-selected':d.sugar===v,onclick:()=>save({sugar:v})},v)))));
 }
+/* sleep: one night, the last 7 days or the last 30 days */
+const PHASES=[['Awake','#e8edf0',[1,3,7]],['REM','#a9d2fb',[6]],['Light','#6f93e8',[4]],['Deep','#3559c9',[5]],['Asleep','#8b7fe0',[0,2]]];
+const phaseOf=t=>Math.max(0,PHASES.findIndex(p=>p[2].includes(t)));
+const minutes=(st,i)=>(st||[]).filter(x=>phaseOf(x[1])===i).reduce((a,x)=>a+x[0],0);
+/* wake-ups in the night: awake spells, not counting before falling asleep or after getting up */
+function wakes(st){let n=0,asleep=false,up=false;for(const [,t] of st||[]){if(phaseOf(t)===0){if(asleep&&!up){up=true}}else{if(up)n++;asleep=true;up=false}}return n}
+let sleepTab='Day';
+function sleepSheet(){
+ const tabs=el('div',{class:'chips'},...['Day','Week','Month'].map(n=>el('button',{'aria-selected':n===sleepTab,onclick:()=>{sleepTab=n;sleepSheet()}},n)));
+ const end=new Date(day+'T12:00'),shift=n=>{const x=new Date(end);x.setDate(x.getDate()+n);return x};
+ const move=n=>{const x=shift(n);if(iso(x)>today)return;day=iso(x);plan=null;render();sleepSheet()};
+ const step=sleepTab==='Day'?1:sleepTab==='Week'?7:30,short=x=>x.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+ const header=el('div',{class:'row'},btn('‹',()=>move(-step),'round','Earlier'),el('b',{class:'grow',style:'text-align:center'},sleepTab==='Day'?short(end):short(shift(1-step))+' to '+short(end)),btn('›',()=>move(step),'round','Later'));
+ const stat=(label,value)=>el('div',{class:'mini'},el('h2',{},label),el('b',{},value));
+ const out=[tabs,header];
+ if(sleepTab==='Day'){
+  const d=days[day]||{},st=d.stages||[],total=st.reduce((a,x)=>a+x[0],0);
+  out.push(big(+d.sleep?hm(+d.sleep):'–',+d.sleep?'of '+cfg.hours+' h goal':'no sleep data'));
+  if(+d.sleep)out.push(bar(d.sleep,cfg.hours));
+  if(total){
+   let at=0;const rows=PHASES.filter((p,i)=>minutes(st,i)),boxes=st.map(([m,t])=>{const i=phaseOf(t),row=rows.indexOf(PHASES[i]),r='<rect x="'+(at/total*320)+'" y="'+(row*22+2)+'" width="'+Math.max(1,m/total*320)+'" height="18" rx="3" fill="'+PHASES[i][1]+'"/>';at+=m;return r}).join('');
+   out.push(html('chart','<svg viewBox="0 0 320 '+rows.length*22+'" role="img" aria-label="Sleep stages through the night">'+boxes+'</svg>'),d.bed?div('row mute',div('grow','Asleep '+d.bed),div('','Woke '+d.woke)):'',
+    ...PHASES.map((p,i)=>{const m=minutes(st,i);return m?div('row',el('span',{style:'color:'+p[1]},'●'),div('grow',p[0]),el('b',{},hm(m/60)),el('span',{class:'mute'},Math.round(m/total*100)+'%')):''}),
+    el('div',{class:'three'},stat('Wake-ups',String(wakes(st))),stat('Awake',hm(minutes(st,0)/60)),stat('Efficiency',Math.round((total-minutes(st,0))/total*100)+'%')));
+  }else if(+d.sleep)out.push(div('mute','Stages appear when your tracker shares them through Health Connect.'));
+  out.push(btn('Edit hours',metricsSheet,'wide'));
+ }else{
+  const list=Array.from({length:step},(_,n)=>{const x=shift(n+1-step);return {x,k:iso(x),d:days[iso(x)]||{}}}),with_=list.filter(a=>+a.d.sleep);
+  if(!with_.length)out.push(div('mute','No sleep data for this period.'));
+  else{
+   const hours=with_.map(a=>+a.d.sleep),top=Math.max(cfg.hours,...hours)*1.08,W=320/step,Y=h=>120-h/top*112;
+   const bars=list.map((a,n)=>{if(!+a.d.sleep)return '';const st=a.d.stages||[],asleep=[4,3,2,1].map(t=>0);const parts=[3,2,1,4].map(i=>[minutes(st,i)/60,PHASES[i][1]]).filter(q=>q[0]>0);if(!parts.length)parts.push([+a.d.sleep,'#8b7fe0']);
+    let base=0;const sumParts=parts.reduce((t,q)=>t+q[0],0);return parts.map(([h,c])=>{const hh=h/sumParts*a.d.sleep,r='<rect x="'+(n*W+W*.18)+'" y="'+Y(base+hh)+'" width="'+W*.64+'" height="'+(Y(base)-Y(base+hh))+'" fill="'+c+'"/>';base+=hh;return r}).join('')}).join('');
+   const labels=list.map((a,n)=>step===7||n%5===4?'<text x="'+(n*W+W/2)+'" y="134" text-anchor="middle" font-size="9" fill="var(--mute)">'+(step===7?a.x.toLocaleDateString('en-GB',{weekday:'short'}):a.x.getDate())+'</text>':'').join('');
+   const hits=list.map((a,n)=>'<rect data-k="'+a.k+'" x="'+n*W+'" y="0" width="'+W+'" height="138" fill="transparent"/>').join('');
+   const chart=html('chart','<svg viewBox="0 0 320 138" role="img" aria-label="Hours slept each night">'+bars+'<line x1="0" x2="320" y1="'+Y(cfg.hours)+'" y2="'+Y(cfg.hours)+'" stroke="var(--acc)" stroke-dasharray="4"/>'+labels+hits+'</svg>');
+   chart.onclick=e=>{const k=e.target.dataset?.k;if(k&&k<=today){day=k;plan=null;sleepTab='Day';render();sleepSheet()}};
+   const staged=with_.filter(a=>a.d.stages?.length),avg=f=>mean(staged.map(a=>f(a.d.stages)));
+   out.push(big(hm(mean(hours)),'average a night'),chart,div('mute','Dashed line: your '+cfg.hours+' h goal. Tap a bar for that night.'),
+    el('div',{class:'three'},stat('At goal',hours.filter(h=>h>=cfg.hours).length+' of '+hours.length),stat('Longest',hm(Math.max(...hours))),stat('Shortest',hm(Math.min(...hours)))));
+   if(staged.length)out.push(el('div',{class:'three'},stat('Deep, average',hm(avg(st=>minutes(st,3))/60)),stat('REM, average',hm(avg(st=>minutes(st,1))/60)),stat('Wake-ups',avg(wakes).toFixed(1))));
+  }
+ }
+ sheet('Sleep',...out);
+}
+
 function metricsSheet(){
  const d=cur(),F=[['weight','Weight kg'],['steps','Steps'],['sleep','Sleep hours'],['rhr','Resting heart rate']];
  const inputs=F.map(([k,n])=>{const i=el('input',{type:'number',step:'any',inputmode:'decimal'});i.value=d[k]??'';return [k,i,n]});
@@ -213,9 +276,11 @@ function addSheet(slot){
 function review(slot,x,detail,photo){
  const f={name:el('input'),kcal:el('input',{type:'number',inputmode:'numeric'}),protein:el('input',{type:'number',inputmode:'numeric'}),carbs:el('input',{type:'number',inputmode:'numeric'}),fat:el('input',{type:'number',inputmode:'numeric'})};
  for(const k in f)f[k].value=x[k]??'';
+ let add;const meals=div('chips',...MEALS.map(m=>el('button',{'aria-selected':m===slot,onclick:()=>{slot=m;add.textContent='Add to '+m;[...meals.children].forEach(c=>c.setAttribute('aria-selected',c.textContent===m))}},m)));
  let times=1;const chips=div('chips',...[0.5,1,1.5,2].map(n=>el('button',{'aria-selected':n===1,onclick:e=>{times=n;[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},'×'+n)));
  sheet('Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'kcal',f.kcal),el('label',{},'Protein g',f.protein),el('label',{},'Carbs g',f.carbs),el('label',{},'Fat g',f.fat)),el('label',{},'Portion'),chips,
-  btn('Add to '+slot,()=>{const name=f.name.value.trim();if(!name||f.kcal.value===''||+f.kcal.value<0)return toast('Enter a name and calories');
+  el('label',{},'Meal'),meals,
+  add=btn('Add to '+slot,()=>{const name=f.name.value.trim();if(!name||f.kcal.value===''||+f.kcal.value<0)return toast('Enter a name and calories');
    const v=k=>Math.round((+f[k].value||0)*times);save({meals:[...(cur().meals||[]),{slot,name:name+(times===1?'':' ×'+times),kcal:v('kcal'),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
 }
 
@@ -269,7 +334,7 @@ async function ask(slot,file){
   actions.replaceChildren(btn('Try again',()=>{draft={slot,status,q};ask(slot,file)},'pri'),btn('Enter it myself',()=>review(slot,{name:note},'',photo)),btn('Back',()=>addSheet(slot)));actions.after(details())}}
  finally{clearTimeout(timer);clearInterval(tick)}
 }
-$('photo').onchange=()=>{const f=$('photo').files[0];$('photo').value='';if(f&&draft)ask(draft.slot,f)};
+for(const id of ['photo','camera'])$(id).onchange=()=>{const f=$(id).files[0];$(id).value='';if(f&&draft)ask(draft.slot,f)};
 
 /* workout */
 const M={
@@ -325,7 +390,7 @@ function progress(){
   trend=html('chart','<svg viewBox="0 0 320 120" role="img" aria-label="Weight over time"><line x1="6" x2="314" stroke="var(--mute)" stroke-dasharray="4" y1="'+Y(g)+'" y2="'+Y(g)+'"/><polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="'+w.map(a=>X(a[0])+','+Y(a[1])).join(' ')+'"/>'+w.map(a=>'<circle r="3" fill="var(--acc)" cx="'+X(a[0])+'" cy="'+Y(a[1])+'"/>').join('')+'</svg>')}
  const metric=(label,list,unit)=>{const a=list.at(-1),b=list.at(-2),diff=b?+(a-b).toFixed(1):null;return div('',el('h2',{},label),el('b',{style:'font-size:20px'},a?a+' '+unit:'–'),diff!==null?div('mute',(diff>0?'+':'')+diff+' since last'):null)};
  $('v-progress').replaceChildren(
-  card('Target weight '+g+' kg',null,html('chart','<svg viewBox="0 0 220 122" role="img" aria-label="Progress to goal"><g fill="none" stroke-width="14" stroke-linecap="round"><path d="M20 110A90 90 0 0 1 200 110" stroke="var(--line)"/>'+(done?'<path d="M20 110A90 90 0 0 1 200 110" stroke="var(--acc)" pathLength="100" stroke-dasharray="'+done*100+' 100"/>':'')+'</g><g text-anchor="middle"><text x="110" y="92" font-size="30" font-weight="700" fill="var(--ink)">'+(+now||'–')+'</text><text x="110" y="112" font-size="11" fill="var(--mute)">'+(w.length?(now>g?(now-g).toFixed(1)+' kg to go':'Goal reached'):'Log your weight')+'</text></g></svg>'),btn('Log today’s weight',metricsSheet,'pri wide')),
+  card('Target weight '+g+' kg',null,html('chart','<svg viewBox="0 0 220 122" role="img" aria-label="Progress to goal"><g fill="none" stroke-width="14" stroke-linecap="round"><path d="M20 110A90 90 0 0 1 200 110" stroke="var(--line)"/>'+(done?'<path d="M20 110A90 90 0 0 1 200 110" stroke="var(--acc)" pathLength="100" stroke-dasharray="'+done*100+' 100"/>':'')+'</g><g text-anchor="middle"><text x="110" y="92" font-size="30" font-weight="700" fill="var(--ink)">'+(+now||'–')+'</text><text x="110" y="112" font-size="11" fill="var(--mute)">'+(w.length?(now>g?(now-g).toFixed(1)+' kg to go':'Goal reached'):'Log your weight')+'</text></g></svg>'),btn('Log today’s weight',metricsSheet,'pri wide'),div('mute',pace(w,g))),
   card('Adherence, last 7 days',null,div('big',logged.length?Math.round(mean(logged.map(a=>a[1])))+'%':'–'),html('chart','<svg viewBox="0 0 280 120" role="img" aria-label="Daily score bars"><line x1="0" x2="280" y1="28" y2="28" stroke="var(--mute)" stroke-dasharray="4"/>'+week.map(([n,v],i)=>{const x=i*40+12,h=Math.max(16,v*.9);return (v!==null?'<rect x="'+x+'" width="16" rx="8" y="'+(100-h)+'" height="'+h+'" fill="'+(v>=80?'var(--acc)':'var(--red)')+'"/>':'<rect x="'+x+'" width="16" height="4" y="96" fill="var(--line)"/>')+'<text x="'+(x+8)+'" y="116" text-anchor="middle" font-size="11" fill="var(--mute)">'+n+'</text>'}).join('')+'</svg>')),
   card('Weight trend',null,trend),
   card('Body metrics',null,div('two',metric('Weight',w.map(a=>a[1]),'kg'),...PARTS.map(([k,n])=>metric(n,keys.map(d=>+days[d].m?.[k]).filter(Boolean),'cm'))),btn('Add your progress',measureSheet,'pri wide')));
@@ -334,7 +399,7 @@ function measureSheet(){const md=cur().m||{},inputs=PARTS.map(([k,n])=>{const i=
  sheet('Measurements (cm)',div('mute','Same day each week, before breakfast.'),div('two',...inputs.map(([k,i,n])=>el('label',{},n,i))),btn('Save',()=>{save({m:Object.fromEntries(inputs.map(([k,i])=>[k,i.value]))});close();toast('Measurements saved')},'pri wide'))}
 
 /* coach and email */
-function recent(n){const out={};for(let i=n-1;i>=0;i--){const k=iso(ago(i)),x=days[k];if(!x)continue;const {meals,stages,hrSeries,hr,hrAt,sets,...r}=x;out[k]={...r,...(meals?.length?{kcal:sum(meals,'kcal'),protein:sum(meals,'protein'),foods:meals.map(v=>v.name).slice(0,8)}:{}),...(sets&&n<15?{lifts:sets}:{})}}return out}
+function recent(n){const out={};for(let i=n-1;i>=0;i--){const k=iso(ago(i)),x=days[k];if(!x)continue;const {meals,stages,hrSeries,hr,hrAt,sets,bed,woke,...r}=x;out[k]={...r,...(meals?.length?{kcal:sum(meals,'kcal'),protein:sum(meals,'protein'),foods:meals.map(v=>v.name).slice(0,8)}:{}),...(sets&&n<15?{lifts:sets}:{})}}return out}
 let history=[];
 async function coach(question){
  const say=(t,me)=>{const m=div('msg'+(me?' me':''),t);$('chat').append(m);m.scrollIntoView({block:'nearest'});return m};
@@ -397,8 +462,11 @@ function render(){
 function view(v){tab=v;Object.keys(TITLES).forEach(x=>$('v-'+x).hidden=x!==v);document.querySelectorAll('nav [data-v]').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));scrollTo(0,0);render()}
 document.querySelectorAll('nav [data-v]').forEach(b=>b.onclick=()=>view(b.dataset.v));
 $('gear').onclick=()=>view('set');$('calbtn').onclick=()=>{month=null;calendar()};$('coachbtn').onclick=()=>view('coach');
+const mealNow=()=>{const h=new Date().getHours();return h<11?'Breakfast':h<15?'Lunch':h<18?'Snacks':'Dinner'};
+/* straight to the camera; the meal is picked by time of day and can be changed before saving */
+function snap(){if(!cfg.key){toast('Add your Gemini API key in Settings (⚙) first');return}draft={slot:mealNow(),status:el('div'),q:el('input')};$('camera').click()}
 $('fab').onclick=()=>{const h=new Date().getHours(),slot=h<11?'Breakfast':h<15?'Lunch':h<18?'Snacks':'Dinner';
- sheet('Quick add',btn('🍽 Log '+slot.toLowerCase(),()=>addSheet(slot),'pri wide'),btn('💧 Water +250 ml',()=>{save({water:(cur().water||0)+250});close();toast('Added 250 ml')},'wide'),btn('⚖️ Weight, steps, sleep',metricsSheet,'wide'),btn('📏 Body measurements',measureSheet,'wide'),btn('🏋️ Start workout',()=>{close();view('workout')},'wide'))};
+ sheet('Quick add',btn('📷 Snap food',()=>{close();snap()},'pri wide'),btn('🍽 Log '+slot.toLowerCase(),()=>addSheet(slot),'pri wide'),btn('💧 Water +250 ml',()=>{save({water:(cur().water||0)+250});close();toast('Added 250 ml')},'wide'),btn('⚖️ Weight, steps, sleep',metricsSheet,'wide'),btn('📏 Body measurements',measureSheet,'wide'),btn('🏋️ Start workout',()=>{close();view('workout')},'wide'))};
 
 /* targets: Mifflin-St Jeor energy estimate, a moderate deficit, protein by goal weight */
 function targets(age,sex,height,weight,goal,act){

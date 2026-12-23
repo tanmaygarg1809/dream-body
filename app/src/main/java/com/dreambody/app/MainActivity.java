@@ -1,6 +1,7 @@
 package com.dreambody.app;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.ClipData;
@@ -62,6 +63,16 @@ public class MainActivity extends Activity {
                         .putExtra(MediaStore.EXTRA_OUTPUT, output)
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 camera.setClipData(ClipData.newRawUri("photo", output));
+                // The "Snap food" button asks for the camera only, with no chooser in between.
+                if (params.isCaptureEnabled()) {
+                    try {
+                        startActivityForResult(camera, PICK_PHOTO);
+                    } catch (ActivityNotFoundException e) {
+                        pending = null;
+                        return false;
+                    }
+                    return true;
+                }
                 Intent gallery = new Intent(Intent.ACTION_GET_CONTENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("image/*");

@@ -126,6 +126,10 @@ final class HealthSync {
                             stages.put(new JSONArray().put(Math.round(length / 60.0)).put(type));
                         }
                     }
+                    if (!list.isEmpty()) {
+                        put(day, "bed", clock(list.get(0).getStartTime()));
+                        put(day, "woke", clock(covered));
+                    }
                     if (seconds > 0) put(day, "sleep", Math.round(seconds / 36.0) / 100.0);
                     if (stages.length() > 0) put(day, "stages", stages);
                 });
@@ -252,5 +256,10 @@ final class HealthSync {
         put(result, "failed", failed);
         put(result, "days", days);
         done.accept(result.toString());
+    }
+
+    private static String clock(Instant time) {
+        ZonedDateTime local = time.atZone(ZoneId.systemDefault());
+        return String.format(java.util.Locale.UK, "%02d:%02d", local.getHour(), local.getMinute());
     }
 }
