@@ -1,0 +1,10 @@
+<resources>
+    <!-- No title bar; dark system bars that match the page. -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#8FE0A8</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">#191C20</item>
+    </style>
+    <color name="bg">#0F1113</color>
+</resources>

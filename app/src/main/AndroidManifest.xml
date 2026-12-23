@@ -12,7 +12,7 @@
         android:allowBackup="false"
         android:icon="@drawable/icon"
         android:label="Dream Body"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@style/AppTheme">
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"

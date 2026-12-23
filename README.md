@@ -17,18 +17,16 @@ Needs Android 10 or newer.
 
 Steps, sleep, heart rate and weight for the last 7 days then update when you open the app.
 
-## Claude
+## Google AI
 
-Without a key, the app's Claude buttons open the Claude app, which uses your subscription. Paste food replies back into the app.
-
-For answers inside the app, add a Claude API key from <https://console.anthropic.com> in Settings.
-API use is billed separately from a subscription. Never commit the key here.
+Create a key at <https://aistudio.google.com/apikey>, paste it into Settings and tap **Test key**.
+It powers food estimates and the coach. Never commit the key here.
 
 ## Weekly email (one-time setup, about 5 minutes, easiest on a computer)
 
 1. Go to <https://script.google.com>, create a new project and paste in [`email/Code.gs`](email/Code.gs).
 2. In Project Settings, set the time zone, then add a script property `SECRET` with a long word you make up.
-   Optionally add `ANTHROPIC_KEY` for AI comments in the email.
+   Optionally add `GEMINI_KEY` for AI comments in the email.
 3. In the editor, choose `createWeeklyTrigger`, press **Run** and approve the permissions.
 4. Choose **Deploy > New deployment > Web app**. Execute as **Me**, access **Anyone**. Copy the URL.
 5. In the app's Settings, enter your email, the URL and the same secret word, then send a test email.
