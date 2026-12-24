@@ -2,6 +2,8 @@ package com.dreambody.app;
 
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.health.connect.AggregateRecordsGroupedByPeriodResponse;
 import android.health.connect.AggregateRecordsRequest;
 import android.health.connect.HealthConnectException;
@@ -49,6 +51,8 @@ import java.util.Comparator;
 import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.TreeMap;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -93,6 +97,7 @@ final class HealthSync {
     private static final int STAGE_DAYS = 400;
 
     private final HealthConnectManager manager;
+    private final Context context;
     private final Executor main;
     private final Consumer<String> done;
     private final JSONObject days = new JSONObject();
@@ -100,6 +105,17 @@ final class HealthSync {
     private int waiting = 18;
     private boolean failed;
     private boolean history;
+    // Record types asked for and not yet answered, so a stall can be named.
+    private final Set<String> open = new TreeSet<>();
+    private static HealthSync running;
+    private static Consumer<String> queued;
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private final Runnable slow = () -> {
+        // Hand over what has arrived. The rest is sent as well if it turns up later.
+        deliver(true);
+        release(this);
+    };
+    private static final long PATIENCE_MS = 25_000;
     private final JSONArray denied = new JSONArray();
 
     static boolean hasAny(Context context) {
@@ -122,11 +138,26 @@ final class HealthSync {
             done.accept("{\"status\":\"error\"}");
             return;
         }
-        new HealthSync(manager, context, done).start(context);
+        // One read at a time: overlapping ones slow each other down and can hit Health Connect's limits.
+        if (running != null) {
+            queued = done;
+            return;
+        }
+        HealthSync sync = new HealthSync(manager, context, done);
+        running = sync;
+        sync.clock.postDelayed(sync.slow, PATIENCE_MS);
+        try {
+            sync.start(context);
+        } catch (RuntimeException e) {
+            sync.clock.removeCallbacks(sync.slow);
+            running = null;
+            done.accept("{\"status\":\"error\"}");
+        }
     }
 
     private HealthSync(HealthConnectManager manager, Context context, Consumer<String> done) {
         this.manager = manager;
+        this.context = context.getApplicationContext();
         this.main = context.getMainExecutor();
         this.done = done;
     }
@@ -422,6 +453,7 @@ final class HealthSync {
                 .setTimeRangeFilter(range(start, end))
                 .setPageSize(1000);
         if (page != -1) builder.setPageToken(page);
+        open.add(type.getSimpleName().replace("Record", ""));
         manager.readRecords(builder.build(), main,
                 new OutcomeReceiver<ReadRecordsResponse<T>, HealthConnectException>() {
                     @Override
@@ -432,6 +464,7 @@ final class HealthSync {
                             all(type, start, end, found, next, use);
                             return;
                         }
+                        open.remove(type.getSimpleName().replace("Record", ""));
                         use.accept(found);
                         finish();
                     }
@@ -439,6 +472,7 @@ final class HealthSync {
                     @Override
                     public void onError(HealthConnectException error) {
                         failed = true;
+                        open.remove(type.getSimpleName().replace("Record", ""));
                         use.accept(found);
                         finish();
                     }
@@ -472,9 +506,24 @@ final class HealthSync {
 
     private void finish() {
         if (--waiting > 0) return;
+        clock.removeCallbacks(slow);
+        deliver(false);
+        release(this);
+    }
+
+    private static void release(HealthSync sync) {
+        if (running != sync) return;
+        running = null;
+        Consumer<String> next = queued;
+        queued = null;
+        if (next != null) read(sync.context, next);
+    }
+
+    private void deliver(boolean timedOut) {
         JSONObject result = new JSONObject();
         put(result, "status", "ok");
         put(result, "failed", failed);
+        if (timedOut) put(result, "waitingFor", String.join(", ", open));
         put(result, "history", history);
         put(result, "denied", denied);
         put(result, "days", days);

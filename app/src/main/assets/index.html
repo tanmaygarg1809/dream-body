@@ -565,13 +565,19 @@ $('mailtest').onclick=()=>mail(true);
 $('exp').onclick=()=>{$('bk').value=JSON.stringify(days);$('bk').select();toast(document.execCommand('copy')?'Log copied':'Select the text and copy it')};
 $('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);if(!d||Array.isArray(d)||!Object.keys(d).every(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&d[k]&&typeof d[k]==='object'))throw 0;days={...days,...d};persist();render();toast('Restored')}catch(e){toast('That is not a backup from this app')}};
 let lastSync=Date.now();
+let syncTick=null;
+function syncWatch(){clearInterval(syncTick);const began=Date.now();syncTick=setInterval(()=>{const s=Math.round((Date.now()-began)/1000);
+ if(s<60)$('hcmsg').textContent='Syncing… '+s+' s';else{clearInterval(syncTick);$('hcmsg').textContent='Health Connect has not replied. Close Dream Body fully, open it again and tap Connect and sync.'}},1000)}
 window.onHealth=r=>{
+ clearInterval(syncTick);
  if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer.':r.status==='denied'?'Not connected. Allow Dream Body in Health Connect settings.':'Could not read Health Connect.';return}
  let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
- persist();if(tab!=='workout'&&tab!=='set')render();/* say what arrived, so a gap can be traced to the app that records it */
+ persist();/* say what arrived, so a gap can be traced to the app that records it */
  const has=f=>Object.values(r.days).filter(d=>d[f]!==undefined).length;
  const first=Object.keys(r.days).filter(k=>Object.keys(r.days[k]).length).sort()[0];
- $('hcmsg').textContent=(n?'Found data on '+n+' days, since '+new Date(first+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+VITALS.filter(v=>v[0]!=='rhr'&&has(v[0])).map(v=>', '+v[1].toLowerCase()+': '+has(v[0])).join('')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':'')+(r.denied?.length?' Switched off for Dream Body: '+r.denied.join(', ')+'.':'')+(r.denied&&!r.denied.includes('heart rate variability')&&!has('hrv')?' HRV is allowed, but no app has shared any.':'')+(r.denied&&!r.denied.includes('blood oxygen')&&!has('spo2')?' Blood oxygen is allowed, but no app has shared any (Google Health does not share it).':'')+(has('sleep')?' Sleep came from: '+[...new Set(Object.values(r.days).map(d=>sourceName(d.sleepFrom)).filter(Boolean))].join(', ')+'.':'')+(r.history===false?' Only the last 30 days: to get everything, allow access to past data for Dream Body in Health Connect settings.':'');
+ $('hcmsg').textContent=(n?'Found data on '+n+' days, since '+new Date(first+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+VITALS.filter(v=>v[0]!=='rhr'&&has(v[0])).map(v=>', '+v[1].toLowerCase()+': '+has(v[0])).join('')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':'')+(r.denied?.length?' Switched off for Dream Body: '+r.denied.join(', ')+'.':'')+(r.denied&&!r.denied.includes('heart rate variability')&&!has('hrv')?' HRV is allowed, but no app has shared any.':'')+(r.denied&&!r.denied.includes('blood oxygen')&&!has('spo2')?' Blood oxygen is allowed, but no app has shared any (Google Health does not share it).':'')+(has('sleep')?' Sleep came from: '+[...new Set(Object.values(r.days).map(d=>sourceName(d.sleepFrom)).filter(Boolean))].join(', ')+'.':'')+(r.history===false?' Only the last 30 days: to get everything, allow access to past data for Dream Body in Health Connect settings.':'')+(r.waitingFor?' Health Connect is slow. Still waiting for: '+r.waitingFor+'.':'');
+ /* draw last, so a drawing fault can never leave the message stuck on Syncing */
+ try{if(tab!=='workout'&&tab!=='set')render()}catch(e){toast('Could not show the new data: '+e.message)}
 };
 $('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else toast('Only works in the Android app')};
 /* start again: nothing is removed until the second, clearly labelled tap */
@@ -587,7 +593,7 @@ function resetSheet(){
 }
 $('reset').onclick=resetSheet;
 $('hcperm').onclick=()=>{if(window.Health?.openHealth)Health.openHealth();else toast('Only works in the Android app')};
-$('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';Health.connect()}else onHealth({status:'unsupported'})};
+$('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';syncWatch();Health.connect()}else onHealth({status:'unsupported'})};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>900000){lastSync=Date.now();window.Health?.sync()}});
 window.pullWater();render();remind();window.Health?.sync();mail(false);
 </script></body></html>
