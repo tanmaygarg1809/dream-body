@@ -284,18 +284,25 @@ function food(){
   ...MEALS.map(slot=>{const inSlot=x=>(MEALS.includes(x.slot)?x.slot:'Snacks')===slot;const items=m.map((x,i)=>[x,i]).filter(([x])=>inSlot(x));
    const before=new Date(day+'T12:00');before.setDate(before.getDate()-1);const prev=(days[iso(before)]?.meals||[]).filter(inSlot);
    return card(null,null,div('row',div('grow',el('b',{},slot),div('mute',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal':'Tap + to log')),btn('+',()=>addSheet(slot),'round pri','Add '+slot)),
-    ...items.map(([x,i])=>el('button',{class:'item row',onclick:()=>editSheet(i)},div('grow',el('div',{},x.name),div('mute','Protein '+(x.protein||0)+' g · Carbs '+(x.carbs||0)+' g · Fat '+(x.fat||0)+' g')),el('b',{},x.kcal+' kcal'),el('span',{class:'mute'},'›'))),
+    ...items.map(([x,i])=>el('button',{class:'item row',onclick:()=>editSheet(i)},div('grow',el('div',{},x.name+(x.grams?' · '+x.grams+' g':'')),div('mute','Protein '+(x.protein||0)+' g · Carbs '+(x.carbs||0)+' g · Fat '+(x.fat||0)+' g')),el('b',{},x.kcal+' kcal'),el('span',{class:'mute'},'›'))),
     !items.length&&prev.length?btn('Copy yesterday: '+prev.map(x=>x.name).join(', '),()=>{save({meals:[...(cur().meals||[]),...prev.map(x=>({...x}))]});toast('Added to '+slot)},'item mute'):'')}));
 }
+const NUMS=['kcal','protein','carbs','fat'];
+const gramsInput=v=>el('input',{type:'number',step:'any',min:'0',inputmode:'decimal',value:v||''});
+function rescale(x,f,n){for(const k of NUMS){const from=x[k]===''||x[k]===undefined?NaN:+x[k];if(!Number.isNaN(from))f[k].value=Math.round(from*n)}}
 function editSheet(i){
  const x=cur().meals[i],f={};
  const field=(k,label,type)=>el('label',{},label,f[k]=el('input',{type:type||'number',inputmode:type?'text':'decimal',value:x[k]??''}));
  const nums=['kcal','protein','carbs','fat'];
- const scale=n=>()=>{for(const k of nums)f[k].value=Math.round((+x[k]||0)*n)};
+ const had=gramsInput(x.grams),base=gramsInput(x.grams);
+ const follow=()=>{if(+base.value>0&&+had.value>0)rescale(x,f,had.value/base.value)};
+ had.oninput=follow;base.oninput=follow;
+ const scale=n=>()=>{rescale(x,f,n);if(+base.value>0)had.value=Math.round(base.value*n*10)/10};
  const put=list=>{save({meals:list});close()};
- sheet('Edit food',field('name','Food','text'),el('div',{class:'mute'},'Amount eaten'),el('div',{class:'chips'},...[[.5,'Half'],[1,'As logged'],[1.5,'×1.5'],[2,'Double']].map(([n,l])=>btn(l,scale(n),'chip'))),
+ sheet('Edit food',field('name','Food','text'),
+  x.grams?el('label',{},'Amount you had (g)',had):div('two',el('label',{},'Counted as (g)',base),el('label',{},'You had (g)',had)),el('div',{class:'mute'},'Amount eaten'),el('div',{class:'chips'},...[[.5,'Half'],[1,'As logged'],[1.5,'×1.5'],[2,'Double']].map(([n,l])=>btn(l,scale(n),'chip'))),
   field('kcal','Calories (kcal)'),field('protein','Protein (g)'),field('carbs','Carbs (g)'),field('fat','Fat (g)'),
-  btn('Save',()=>{const y={...x,name:f.name.value.trim()||x.name};for(const k of nums)y[k]=Math.max(0,+f[k].value||0);put(cur().meals.map((m,j)=>j===i?y:m));toast('Saved')},'pri'),
+  btn('Save',()=>{const y={...x,name:f.name.value.trim()||x.name};if(+had.value>0)y.grams=+had.value;for(const k of nums)y[k]=Math.max(0,+f[k].value||0);put(cur().meals.map((m,j)=>j===i?y:m));toast('Saved')},'pri'),
   btn('Delete this item',()=>{put(cur().meals.filter((_,j)=>j!==i));toast('Removed')}));
 }
 function addSheet(slot){
@@ -313,11 +320,13 @@ function review(slot,x,detail,photo){
  for(const k in f)f[k].value=x[k]??'';
  let add;const meals=div('chips',...MEALS.map(m=>el('button',{'aria-selected':m===slot,onclick:()=>{slot=m;add.textContent='Add to '+m;[...meals.children].forEach(c=>c.setAttribute('aria-selected',c.textContent===m))}},m)));
  /* the portion buttons change the numbers straight away, so what you see is what is saved */
- let times=1;const chips=div('chips',...[[0.5,'Half'],[1,'As estimated'],[1.5,'1½ times'],[2,'Double']].map(([n,label])=>el('button',{'aria-selected':n===1,onclick:e=>{times=n;for(const k of ['kcal','protein','carbs','fat'])if(x[k]!==undefined)f[k].value=Math.round(x[k]*n);else if(f[k].value!=='')f[k].value=Math.round(f[k].value*n);[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},label)));
- sheet('Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'Calories (kcal)',f.kcal),el('label',{},'Protein (g)',f.protein),el('label',{},'Carbs (g)',f.carbs),el('label',{},'Fat (g)',f.fat)),el('label',{},'How much did you eat?'),chips,
+ let times=1;const amount=gramsInput(x.grams);const chips=div('chips',...[[0.5,'Half'],[1,'As estimated'],[1.5,'1½ times'],[2,'Double']].map(([n,label])=>el('button',{'aria-selected':n===1,onclick:e=>{times=n;rescale(x,f,n);if(x.grams)amount.value=Math.round(x.grams*n*10)/10;[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},label)));
+ /* typing the real weight adjusts everything, e.g. 5 g of almonds rather than 15 g */
+ amount.oninput=()=>{if(x.grams&&+amount.value>0){times=amount.value/x.grams;rescale(x,f,times);[...chips.children].forEach(c=>c.setAttribute('aria-selected',false))}};
+ sheet('Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'Calories (kcal)',f.kcal),el('label',{},'Protein (g)',f.protein),el('label',{},'Carbs (g)',f.carbs),el('label',{},'Fat (g)',f.fat)),x.grams?el('label',{},'Amount you had (g)',amount):null,el('label',{},'How much did you eat?'),chips,
   el('label',{},'Meal'),meals,
   add=btn('Add to '+slot,()=>{const name=f.name.value.trim();if(!name||f.kcal.value===''||+f.kcal.value<0)return toast('Enter a name and calories');
-   const v=k=>Math.round(+f[k].value||0);save({meals:[...(cur().meals||[]),{slot,name:name+(times===1?'':' ×'+times),kcal:v('kcal'),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
+   const v=k=>Math.round(+f[k].value||0);save({meals:[...(cur().meals||[]),{slot,name:name+(times===1||x.grams?'':' ×'+times),...(x.grams&&+amount.value>0?{grams:+amount.value}:{}),kcal:v('kcal'),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
 }
 
 /* Google AI */
@@ -362,12 +371,12 @@ async function ask(slot,file){
  sheet('Estimating',photo,spin,msg,info,actions);
  const began=Date.now(),tick=setInterval(()=>{const s=Math.round((Date.now()-began)/1000);if(s>=3)msg.textContent='Estimating your food… '+s+' s'},1000);
  try{
-  const text='Estimate this food for a calorie log. Use UK portion sizes and allow for cooking oil. '+(file?'Extra note: "':'The food: "')+note+'". Reply with only JSON: {"name":"short meal name","kcal":number,"protein":number,"carbs":number,"fat":number,"detail":"one sentence listing assumed portions"}. If it is not food, use kcal 0 and say so in detail.';
+  const text='Estimate this food for a calorie log. Use UK portion sizes and allow for cooking oil. '+(file?'Extra note: "':'The food: "')+note+'". Reply with only JSON: {"name":"short meal name","grams":number (total weight eaten in grams, or ml for a drink; if the note gives a weight or count, use exactly that),"kcal":number,"protein":number,"carbs":number,"fat":number,"detail":"one sentence listing assumed portions"}. If it is not food, use kcal 0 and say so in detail.';
   const parts=[{text}];if(file){const data=await shrink(file);photo.src='data:image/jpeg;base64,'+data;parts.push({inline_data:{mime_type:'image/jpeg',data}})}
   const out=await gemini(parts,mine.signal,null,true);
   if(mine!==ctl)return;
   const r=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1));
-  review(slot,{name:String(r.name||''),kcal:Math.round(+r.kcal||0),protein:Math.round(+r.protein||0),carbs:Math.round(+r.carbs||0),fat:Math.round(+r.fat||0)},String(r.detail||''),photo);
+  review(slot,{name:String(r.name||''),grams:Math.round(+r.grams||0),kcal:Math.round(+r.kcal||0),protein:Math.round(+r.protein||0),carbs:Math.round(+r.carbs||0),fat:Math.round(+r.fat||0)},String(r.detail||''),photo);
  }catch(e){if(mine===ctl){spin.remove();msg.textContent='No estimate yet';info.textContent=e.name==='AbortError'?'It took too long.':e.message;
   actions.replaceChildren(btn('Try again',()=>{draft={slot,status,q};ask(slot,file)},'pri'),btn('Enter it myself',()=>review(slot,{name:note},'',photo)),btn('Back',()=>addSheet(slot)));actions.after(details())}}
  finally{clearTimeout(timer);clearInterval(tick)}
