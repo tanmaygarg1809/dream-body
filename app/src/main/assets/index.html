@@ -43,7 +43,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .more{background:none;padding:2px 10px;font-size:20px;min-width:0}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--in);border-radius:20px;padding:4px 12px;margin:0;color:var(--ink)}
 .pill input{width:56px;background:none;border:0;padding:4px 0;margin:0;color:var(--ink);font-size:15px}
-.about{font-size:12px;font-style:italic;margin-bottom:6px}.macros{border-top:1px solid var(--line);padding-top:8px}.nut{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.nut b{font-size:13px;color:var(--mute)}.nut .mute{font-size:12px;text-align:center;margin-top:4px}.labelref{font-size:12px;padding:5px 10px;margin-bottom:8px;border-radius:20px;color:var(--acc)}.warn{color:var(--warn)}.burnline{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);text-align:center}.tabs{display:flex}.tabs button{flex:1}
+.about{font-size:12px;font-style:italic;margin-bottom:6px}.macros{border-top:1px solid var(--line);padding-top:8px}.nut{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.nut b{font-size:13px;color:var(--mute)}.nut .mute{font-size:12px;text-align:center;margin-top:4px}.labelref{font-size:12px;padding:5px 10px;margin-bottom:8px;border-radius:20px;color:var(--acc)}.mealhead{cursor:pointer}.warn{color:var(--warn)}.burnline{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);text-align:center}.tabs{display:flex}.tabs button{flex:1}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -133,7 +133,8 @@ const num=v=>Math.round(v).toLocaleString('en-GB');
 const hm=h=>Math.floor(Math.round(h*60)/60)+'h '+Math.round(h*60)%60+'m';
 let toastTimer,toastHeld=0;function toast(t,hold){if(!hold&&Date.now()<toastHeld)return;if(hold)toastHeld=Date.now()+hold;$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2600)}
 function persist(){try{localStorage.setItem('fitlog',JSON.stringify(days));pushWater();return true}catch(e){toast('Could not save. Storage may be full.');return false}}
-function save(patch,quiet){if(day>today)return void toast('That day has not arrived yet, so nothing was saved',1500);days[day]={...days[day],...patch};persist();if(!quiet)render()}
+function save(patch,quiet){if(day>today)return void toast('That day has not arrived yet, so nothing was saved',1500);
+ const added=patch.meals?.length>(cur().meals?.length||0)&&patch.meals.at(-1).slot;if(added&&cfg.folded?.[added]){cfg.folded={...cfg.folded,[added]:false};keep()}days[day]={...days[day],...patch};persist();if(!quiet)render()}
 const keep=()=>{localStorage.setItem('fitcfg',JSON.stringify(cfg));pushWater()};
 /* home screen water widget: send it today's figure, and collect the glasses tapped on it */
 function pushWater(){const k=iso(new Date());window.Health?.setWater?.(k,Math.round(days[k]?.water||0),Math.round(cfg.water*1000))}
@@ -303,9 +304,10 @@ function food(){
   div('mute card','💡 '+TIPS[new Date(day).getDate()%TIPS.length]),
   ...MEALS.map(slot=>{const inSlot=x=>(MEALS.includes(x.slot)?x.slot:'Snacks')===slot;const items=m.map((x,i)=>[x,i]).filter(([x])=>inSlot(x));
    const before=new Date(day+'T12:00');before.setDate(before.getDate()-1);const prev=(days[iso(before)]?.meals||[]).filter(inSlot);
-   return card(null,null,div('row',div('grow',el('b',{},slot),div('mute',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal · P: '+one(sum(items.map(a=>a[0]),'protein'))+' g':'Tap + to log')),btn('+',()=>addSheet(slot),'round pri','Add '+slot)),
-    ...items.map(([x,i])=>foodItem(x,i)),
-    !items.length&&prev.length?btn('Copy yesterday: '+prev.map(x=>x.name).join(', '),()=>{save({meals:[...(cur().meals||[]),...prev.map(x=>({...x}))]});toast('Added to '+slot)},'item mute'):'')})]));
+   const shut=!!cfg.folded?.[slot],flip=()=>{cfg.folded={...cfg.folded,[slot]:!shut};keep();food()};
+   return card(null,null,el('div',{class:'row mealhead',role:'button',tabindex:'0','aria-expanded':String(!shut),onclick:flip,onkeydown:e=>{if(e.key==='Enter'&&e.target===e.currentTarget)flip()}},el('span',{class:'mute'},shut?'▸':'▾'),div('grow',el('b',{},slot),div('mute',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal · P: '+one(sum(items.map(a=>a[0]),'protein'))+' g'+(shut?' · '+items.length+(items.length>1?' items':' item'):''):'Tap + to log')),btn('+',e=>{e.stopPropagation();addSheet(slot)},'round pri','Add '+slot)),
+    ...(shut?[]:items.map(([x,i])=>foodItem(x,i))),
+    !shut&&!items.length&&prev.length?btn('Copy yesterday: '+prev.map(x=>x.name).join(', '),()=>{save({meals:[...(cur().meals||[]),...prev.map(x=>({...x}))]});toast('Added to '+slot)},'item mute'):'')})]));
 }
 const NUMS=['kcal','protein','carbs','fat'];
 /* every food has a quantity and a unit; "per" holds the values for one unit so edits never drift */
