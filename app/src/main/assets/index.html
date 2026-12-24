@@ -39,6 +39,11 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 #strip button.now,#strip button.now b{color:var(--gold)}#strip button.now{border-color:var(--gold)}#strip button.now[aria-selected=true]{background:var(--gold);color:#0f1113}#strip button.now[aria-selected=true] b{color:#0f1113}
 .edit{color:var(--acc);font-size:13px;white-space:nowrap}
 .adds{margin:10px 0}.adds button{margin:0}
+.food{border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:10px}.food .row{gap:8px;margin-bottom:8px}
+.more{background:none;padding:2px 10px;font-size:20px;min-width:0}
+.pill{display:inline-flex;align-items:center;gap:6px;background:var(--in);border-radius:20px;padding:4px 12px;margin:0;color:var(--ink)}
+.pill input{width:56px;background:none;border:0;padding:4px 0;margin:0;color:var(--ink);font-size:15px}
+.about{font-size:12px;font-style:italic;margin-bottom:6px}.macros{border-top:1px solid var(--line);padding-top:8px}.micro{padding:8px 0;border-bottom:1px solid var(--line)}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -282,16 +287,53 @@ function food(){
  fill($('v-food'),
   card(null,null,div('row',div('grow',big(num(k),'kcal'),div('mute','eaten')),el('div',{style:'text-align:right'},big(num(Math.abs(cfg.kcal-k)),'kcal'),div('mute',k>cfg.kcal?'over':'remaining'))),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:12px;text-align:center'},n,el('div',{style:'color:var(--ink)'},num(sum(m,f))+' / '+t+' g'))))),
+  btn('🧪 Vitamins & minerals',microSheet,'wide'),
   div('mute card','💡 '+TIPS[new Date(day).getDate()%TIPS.length]),
   ...MEALS.map(slot=>{const inSlot=x=>(MEALS.includes(x.slot)?x.slot:'Snacks')===slot;const items=m.map((x,i)=>[x,i]).filter(([x])=>inSlot(x));
    const before=new Date(day+'T12:00');before.setDate(before.getDate()-1);const prev=(days[iso(before)]?.meals||[]).filter(inSlot);
-   return card(null,null,div('row',div('grow',el('b',{},slot),div('mute',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal':'Tap + to log')),btn('+',()=>addSheet(slot),'round pri','Add '+slot)),
-    ...items.map(([x,i])=>el('button',{class:'item row',onclick:()=>editSheet(i)},div('grow',el('div',{},x.name+(x.grams?' · '+x.grams+' g':'')),div('mute','Protein '+(x.protein||0)+' g · Carbs '+(x.carbs||0)+' g · Fat '+(x.fat||0)+' g')),el('b',{},x.kcal+' kcal'),el('span',{class:'edit'},'✎ Edit'))),
+   return card(null,null,div('row',div('grow',el('b',{},slot),div('mute',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal · P: '+one(sum(items.map(a=>a[0]),'protein'))+' g':'Tap + to log')),btn('+',()=>addSheet(slot),'round pri','Add '+slot)),
+    ...items.map(([x,i])=>foodItem(x,i)),
     !items.length&&prev.length?btn('Copy yesterday: '+prev.map(x=>x.name).join(', '),()=>{save({meals:[...(cur().meals||[]),...prev.map(x=>({...x}))]});toast('Added to '+slot)},'item mute'):'')}));
 }
 const NUMS=['kcal','protein','carbs','fat'];
+/* every food has a quantity and a unit; "per" holds the values for one unit so edits never drift */
+const UNITS=['piece','slice','g','ml','cup','bowl','tbsp','tsp','serving'];
+const MICRO=[['fibre','Fibre','g','Also'],['sugar','Sugars','g','Also'],['vitA','Vitamin A','µg','Vitamins'],['vitC','Vitamin C','mg','Vitamins'],['vitD','Vitamin D','µg','Vitamins'],['vitE','Vitamin E','mg','Vitamins'],['vitK','Vitamin K','µg','Vitamins'],['b6','Vitamin B6','mg','Vitamins'],['b7','Vitamin B7','µg','Vitamins'],['b9','Vitamin B9','µg','Vitamins'],['b12','Vitamin B12','µg','Vitamins'],['calcium','Calcium','mg','Minerals'],['iron','Iron','mg','Minerals'],['magnesium','Magnesium','mg','Minerals'],['phosphorus','Phosphorus','mg','Minerals'],['potassium','Potassium','mg','Minerals'],['sodium','Sodium','mg','Minerals'],['zinc','Zinc','mg','Minerals']];
+const MICRO_ASK='"micro":{'+MICRO.map(m=>'"'+m[0]+'":number in '+m[2]).join(',')+'}';
+const cleanMicro=m=>{if(!m||typeof m!=='object')return undefined;const out={};for(const [k] of MICRO)if(Number.isFinite(+m[k]))out[k]=Math.max(0,+m[k]);return Object.keys(out).length?out:undefined};
+const times=(m,n)=>m&&Object.fromEntries(Object.entries(m).map(([k,v])=>[k,Math.round(v*n*100)/100]));
+const unitOf=x=>x.unit||(x.grams?'g':'serving');
+const qtyOf=x=>+x.qty||(!x.unit&&+x.grams)||1;
+function basis(x){if(x.per)return x.per;const q=qtyOf(x);
+ return {...Object.fromEntries(NUMS.map(k=>[k,(+x[k]||0)/q])),grams:x.grams?x.grams/q:0,micro:times(x.micro,1/q)}}
+function setQty(x,q){const per=basis(x);
+ return {...x,qty:q,unit:unitOf(x),per,kcal:Math.round(per.kcal*q),protein:one(per.protein*q),carbs:one(per.carbs*q),fat:one(per.fat*q),
+  ...(per.grams?{grams:one(per.grams*q)}:{}),...(per.micro?{micro:times(per.micro,q)}:{})}}
+function foodItem(x,i){
+ const qty=el('input',{type:'number',step:'any',min:'0',inputmode:'decimal',value:qtyOf(x),'aria-label':'Quantity of '+x.name});
+ qty.onchange=()=>{const q=+qty.value;if(!(q>0)){qty.value=qtyOf(x);return}save({meals:cur().meals.map((m,j)=>j===i?setQty(x,q):m)});toast('Updated')};
+ return div('food',div('row',el('b',{class:'grow'},x.name),btn('⋯',()=>editSheet(i),'more','Edit or delete '+x.name)),
+  div('row',el('label',{class:'pill'},qty,el('span',{},'✎')),el('span',{class:'pill'},unitOf(x)),el('span',{class:'grow'}),el('b',{},num(x.kcal)+' kcal')),
+  x.grams&&unitOf(x)!=='g'?div('mute about','About '+x.grams+' g in total'):null,
+  div('mute macros','P: '+one(x.protein)+' g · C: '+one(x.carbs)+' g · F: '+one(x.fat)+' g'));
+}
+function microSheet(){
+ const list=cur().meals||[],have=list.filter(x=>x.micro),total=k=>one(have.reduce((a,x)=>a+(x.micro[k]||0),0));
+ const groups=['Vitamins','Minerals','Also'].flatMap(g=>[el('h2',{},g),...MICRO.filter(m=>m[3]===g).map(([k,n,u])=>el('div',{class:'row micro'},div('grow mute',n),el('b',{},have.some(x=>k in x.micro)?total(k)+' '+u:'–')))]);
+ const note=div('mute',list.length?'Rough AI estimates, covering '+have.length+' of '+list.length+' foods today. Not a test of whether you are short of anything.':'Add some food first.');
+ const fillIn=list.length>have.length?btn('Estimate the other '+(list.length-have.length),async()=>{
+  if(!cfg.key)return toast('Add your Gemini API key in Settings (⚙) first');
+  fillIn.disabled=true;fillIn.textContent='Estimating…';const on=day,todo=list.filter(x=>!x.micro);
+  try{
+   const out=await gemini([{text:'Estimate micronutrients for each of these foods as eaten. Reply with only JSON: {"items":[{'+MICRO_ASK+'}]} with one entry per food, in the same order. Foods: '+JSON.stringify(todo.map(x=>({name:x.name,quantity:qtyOf(x),unit:unitOf(x),grams:x.grams,kcal:x.kcal})))}],AbortSignal.timeout(90000),null,true);
+   const got=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1)).items;
+   const meals=(days[on].meals||[]).map(m=>{const at=todo.indexOf(m),micro=at<0?null:cleanMicro(got?.[at]?.micro||got?.[at]);if(!micro)return m;const {per,...rest}=m;return {...rest,micro}});
+   days[on]={...days[on],meals};persist();render();if(!$('sheet').hidden&&day===on)microSheet();
+  }catch(e){fillIn.disabled=false;fillIn.textContent='Try again';note.textContent='Could not estimate: '+e.message}},'pri wide'):null;
+ sheet('Vitamins & minerals',note,fillIn,...groups);
+}
 const gramsInput=v=>el('input',{type:'number',step:'any',min:'0',inputmode:'decimal',value:v||''});
-function rescale(x,f,n){for(const k of NUMS){const from=x[k]===''||x[k]===undefined?NaN:+x[k];if(!Number.isNaN(from))f[k].value=Math.round(from*n)}}
+function rescale(x,f,n){for(const k of NUMS){const from=x[k]===''||x[k]===undefined?NaN:+x[k];if(!Number.isNaN(from))f[k].value=k==='kcal'?Math.round(from*n):one(from*n)}}
 function editSheet(i){
  const x=cur().meals[i],f={};
  const field=(k,label,type)=>el('label',{},label,f[k]=el('input',{type:type||'number',inputmode:type?'text':'decimal',value:x[k]??''}));
@@ -303,10 +345,13 @@ function editSheet(i){
  const put=list=>{save({meals:list});close()};
  let slot=MEALS.includes(x.slot)?x.slot:'Snacks';
  const meals=div('chips',...MEALS.map(m=>el('button',{'aria-selected':m===slot,onclick:()=>{slot=m;[...meals.children].forEach(c=>c.setAttribute('aria-selected',c.textContent===m))}},m)));
- sheet('Edit food',field('name','Food','text'),el('div',{class:'mute'},'Meal'),meals,
+ const unit=el('select',{},...[...new Set([unitOf(x),...UNITS])].map(u=>el('option',{value:u},u)));
+ sheet('Edit food',field('name','Food','text'),el('label',{},'Unit',unit),el('div',{class:'mute'},'Meal'),meals,
   x.grams?el('label',{},'Amount you had (g)',had):div('two',el('label',{},'Counted as (g)',base),el('label',{},'You had (g)',had)),el('div',{class:'mute'},'Amount eaten'),el('div',{class:'chips'},...[[.5,'Half'],[1,'As logged'],[1.5,'×1.5'],[2,'Double']].map(([n,l])=>btn(l,scale(n),'chip'))),
   field('kcal','Calories (kcal)'),field('protein','Protein (g)'),field('carbs','Carbs (g)'),field('fat','Fat (g)'),
-  btn('Save',()=>{const y={...x,slot,name:f.name.value.trim()||x.name};if(+had.value>0)y.grams=+had.value;for(const k of nums)y[k]=Math.max(0,+f[k].value||0);put(cur().meals.map((m,j)=>j===i?y:m));toast('Saved')},'pri'),
+  btn('Save',()=>{const y={...x,slot,name:f.name.value.trim()||x.name};if(+had.value>0)y.grams=+had.value;
+   delete y.per;if(x.grams&&y.grams){if(unitOf(x)==='g')y.qty=y.grams;else y.qty=one(qtyOf(x)*y.grams/x.grams)}
+   for(const k of nums)y[k]=Math.max(0,+f[k].value||0);if(x.micro&&+x.kcal>0)y.micro=times(x.micro,y.kcal/x.kcal);if(unit.value!==unitOf(x)){y.unit=unit.value;y.qty=['g','ml'].includes(unit.value)?y.grams||qtyOf(x):x.qty||1}put(cur().meals.map((m,j)=>j===i?y:m));toast('Saved')},'pri'),
   btn('Delete this item',()=>{put(cur().meals.filter((_,j)=>j!==i));toast('Removed')}));
 }
 function addSheet(slot){
@@ -324,13 +369,17 @@ function review(slot,x,detail,photo,title){
  for(const k in f)f[k].value=x[k]??'';
  let add;const meals=div('chips',...MEALS.map(m=>el('button',{'aria-selected':m===slot,onclick:()=>{slot=m;add.textContent='Add to '+m;[...meals.children].forEach(c=>c.setAttribute('aria-selected',c.textContent===m))}},m)));
  /* the portion buttons change the numbers straight away, so what you see is what is saved */
- let times=1;const amount=gramsInput(x.grams);const chips=div('chips',...[[0.5,'Half'],[1,'As estimated'],[1.5,'1½ times'],[2,'Double']].map(([n,label])=>el('button',{'aria-selected':n===1,onclick:e=>{times=n;rescale(x,f,n);if(x.grams)amount.value=Math.round(x.grams*n*10)/10;[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},label)));
+ let factor=1;const baseQty=+x.qty||1;
+ const amount=el('input',{type:'number',step:'any',min:'0',inputmode:'decimal',value:baseQty});
+ const unit=el('select',{},...[...new Set([x.unit||'serving',...UNITS])].map(u=>el('option',{value:u},u)));
+ const about=div('mute'),showAbout=()=>{about.textContent=x.grams?'About '+one(x.grams*factor)+' g in total':''};showAbout();
+ const chips=div('chips',...[[0.5,'Half'],[1,'As estimated'],[1.5,'1½ times'],[2,'Double']].map(([n,label])=>el('button',{'aria-selected':n===1,onclick:e=>{factor=n;rescale(x,f,n);amount.value=one(baseQty*n);showAbout();[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},label)));
  /* typing the real weight adjusts everything, e.g. 5 g of almonds rather than 15 g */
- amount.oninput=()=>{if(x.grams&&+amount.value>0){times=amount.value/x.grams;rescale(x,f,times);[...chips.children].forEach(c=>c.setAttribute('aria-selected',false))}};
- sheet(title||'Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'Calories (kcal)',f.kcal),el('label',{},'Protein (g)',f.protein),el('label',{},'Carbs (g)',f.carbs),el('label',{},'Fat (g)',f.fat)),x.grams?el('label',{},'Amount you had (g)',amount):null,el('label',{},'How much did you eat?'),chips,
+ amount.oninput=()=>{if(+amount.value>0){factor=amount.value/baseQty;rescale(x,f,factor);showAbout();[...chips.children].forEach(c=>c.setAttribute('aria-selected',false))}};
+ sheet(title||'Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'Calories (kcal)',f.kcal),el('label',{},'Protein (g)',f.protein),el('label',{},'Carbs (g)',f.carbs),el('label',{},'Fat (g)',f.fat)),div('two',el('label',{},'Quantity',amount),el('label',{},'Unit',unit)),about,el('label',{},'How much did you eat?'),chips,
   el('label',{},'Meal'),meals,
   add=btn('Add to '+slot,()=>{const name=f.name.value.trim();if(!name||f.kcal.value===''||+f.kcal.value<0)return toast('Enter a name and calories');
-   const v=k=>Math.round(+f[k].value||0);save({meals:[...(cur().meals||[]),{slot,name:name+(times===1||x.grams?'':' ×'+times),...(x.grams&&+amount.value>0?{grams:+amount.value}:{}),kcal:v('kcal'),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
+   const v=k=>one(f[k].value),micro=times(x.micro,factor);save({meals:[...(cur().meals||[]),{slot,name,qty:+amount.value||1,unit:unit.value,...(x.grams?{grams:one(x.grams*factor)}:{}),...(micro?{micro}:{}),kcal:Math.round(v('kcal')),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
 }
 
 /* Google AI */
@@ -375,12 +424,12 @@ async function ask(slot,file){
  sheet('Estimating',photo,spin,msg,info,actions);
  const began=Date.now(),tick=setInterval(()=>{const s=Math.round((Date.now()-began)/1000);if(s>=3)msg.textContent='Estimating your food… '+s+' s'},1000);
  try{
-  const text='Estimate this food for a calorie log. Use UK portion sizes and allow for cooking oil. '+(file?'Extra note: "':'The food: "')+note+'". Reply with only JSON: {"name":"short meal name","grams":number (total weight eaten in grams, or ml for a drink; if the note gives a weight or count, use exactly that),"kcal":number,"protein":number,"carbs":number,"fat":number,"detail":"one sentence listing assumed portions"}. If it is not food, use kcal 0 and say so in detail.';
+  const text='Estimate this food for a calorie log. Use UK portion sizes and allow for cooking oil. '+(file?'Extra note: "':'The food: "')+note+'". Reply with only JSON: {"name":"short meal name","qty":number,"unit":"piece, slice, g, ml, cup, bowl, tbsp, tsp or serving" (count items in pieces or slices, drinks in ml; if the note gives a weight use g),"grams":number (total weight eaten in grams, or ml for a drink; if the note gives a weight or count, use exactly that),"kcal":number,"protein":number,"carbs":number,"fat":number,'+MICRO_ASK+',"detail":"one sentence listing assumed portions"}. If it is not food, use kcal 0 and say so in detail.';
   const parts=[{text}];if(file){const data=await shrink(file);photo.src='data:image/jpeg;base64,'+data;parts.push({inline_data:{mime_type:'image/jpeg',data}})}
   const out=await gemini(parts,mine.signal,null,true);
   if(mine!==ctl)return;
   const r=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1));
-  review(slot,{name:String(r.name||''),grams:Math.round(+r.grams||0),kcal:Math.round(+r.kcal||0),protein:Math.round(+r.protein||0),carbs:Math.round(+r.carbs||0),fat:Math.round(+r.fat||0)},String(r.detail||''),photo);
+  review(slot,{name:String(r.name||''),grams:Math.round(+r.grams||0),qty:+r.qty>0?+r.qty:1,unit:String(r.unit||'serving'),micro:cleanMicro(r.micro),kcal:Math.round(+r.kcal||0),protein:Math.round(+r.protein||0),carbs:Math.round(+r.carbs||0),fat:Math.round(+r.fat||0)},String(r.detail||''),photo);
  }catch(e){if(mine===ctl){spin.remove();msg.textContent='No estimate yet';info.textContent=e.name==='AbortError'?'It took too long.':e.message;
   actions.replaceChildren(btn('Try again',()=>{draft={slot,status,q};ask(slot,file)},'pri'),btn('Enter it myself',()=>review(slot,{name:note},'',photo)),btn('Back',()=>addSheet(slot)));actions.after(details())}}
  finally{clearTimeout(timer);clearInterval(tick)}
@@ -540,7 +589,7 @@ function foodForm(x,i,photo){
  sheet('Food label',photo?.src?photo:null,photo?el('p',{class:'mute'},'Check these against the packet before saving.'):null,
   field('name','Food name','text'),div('two',field('unit','One unit is a','text'),field('unitGrams','Weight of one (g)')),
   el('div',{class:'mute'},'Values for ONE unit, such as 1 slice'),div('two',field('kcal','Calories (kcal)'),field('protein','Protein (g)'),field('carbs','Carbs (g)'),field('fat','Fat (g)')),
-  btn('Save food',()=>{const y={name:f.name.value.trim(),unit:f.unit.value.trim()||'serving',unitGrams:one(f.unitGrams.value),kcal:one(f.kcal.value),protein:one(f.protein.value),carbs:one(f.carbs.value),fat:one(f.fat.value)};
+  btn('Save food',()=>{const y={name:f.name.value.trim(),unit:f.unit.value.trim()||'serving',unitGrams:one(f.unitGrams.value),kcal:one(f.kcal.value),protein:one(f.protein.value),carbs:one(f.carbs.value),fat:one(f.fat.value),...(x.micro?{micro:x.micro}:{})};
    if(!y.name||f.kcal.value===''||y.kcal<0)return toast('Enter a name and calories');
    const list=[...myList()],at=i??list.length;list[at]=y;cfg.foods=list;keep();portion(at)},'pri wide'));
 }
@@ -556,7 +605,8 @@ function portion(i){
  sheet(x.name,el('div',{class:'mute'},x.kcal+' kcal per '+x.unit),
   div('two',el('label',{},'How many ('+x.unit+')',count),x.unitGrams?el('label',{},'or grams',grams):el('span')),total,el('label',{},'Meal'),meals,
   add=btn('Add to '+slot,()=>{if(!n())return toast('Enter how much you had');
-   save({meals:[...(cur().meals||[]),{slot,name:x.name+' ('+n()+' × '+x.unit+')',kcal:Math.round(x.kcal*n()),protein:Math.round(x.protein*n()),carbs:Math.round(x.carbs*n()),fat:Math.round(x.fat*n()),...(x.unitGrams?{grams:one(n()*x.unitGrams)}:{})}]});close();toast('Added to '+slot)},'pri wide'),
+   const per={kcal:x.kcal,protein:x.protein,carbs:x.carbs,fat:x.fat,grams:x.unitGrams||0,micro:x.micro};
+   save({meals:[...(cur().meals||[]),setQty({slot,name:x.name,unit:x.unit,per},n())]});close();toast('Added to '+slot)},'pri wide'),
   btn('Edit this food',()=>foodForm(x,i),'wide'),
   gone=btn('Delete from My foods',()=>{if(gone.dataset.sure){cfg.foods=myList().filter((_,j)=>j!==i);keep();myFoods()}else{gone.dataset.sure='1';gone.textContent='Tap again to delete'}},'wide'));
 }
@@ -566,11 +616,11 @@ async function readLabel(file){
  sheet('My foods',photo,spin,msg,actions);
  try{
   const data=await shrink(file);photo.src='data:image/jpeg;base64,'+data;
-  const out=await gemini([{text:'Read the food label in this photo. Reply with only JSON: {"name":"product name","unit":"slice, piece, pot, serving or 100 g","unitGrams":number,"kcal":number,"protein":number,"carbs":number,"fat":number}. All nutrition values are for ONE unit. Copy the numbers printed on the label; use the per-slice or per-serving column if there is one, otherwise unit "100 g" and unitGrams 100. If there is no readable nutrition table, use kcal 0.'},{inline_data:{mime_type:'image/jpeg',data}}],mine.signal,null,true);
+  const out=await gemini([{text:'Read the food label in this photo. Reply with only JSON: {"name":"product name","unit":"slice, piece, pot, serving or 100 g","unitGrams":number,"kcal":number,"protein":number,"carbs":number,"fat":number,'+MICRO_ASK+'}. All nutrition values are for ONE unit. Copy the numbers printed on the label; use the per-slice or per-serving column if there is one, otherwise unit "100 g" and unitGrams 100. If there is no readable nutrition table, use kcal 0.'},{inline_data:{mime_type:'image/jpeg',data}}],mine.signal,null,true);
   if(mine!==ctl)return;
   const r=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1));
   if(!(+r.kcal>0))throw new Error('No nutrition table could be read. Take the photo closer, in good light.');
-  foodForm({name:String(r.name||''),unit:String(r.unit||'serving'),unitGrams:one(r.unitGrams),kcal:one(r.kcal),protein:one(r.protein),carbs:one(r.carbs),fat:one(r.fat)},undefined,photo);
+  foodForm({micro:cleanMicro(r.micro),name:String(r.name||''),unit:String(r.unit||'serving'),unitGrams:one(r.unitGrams),kcal:one(r.kcal),protein:one(r.protein),carbs:one(r.carbs),fat:one(r.fat)},undefined,photo);
  }catch(e){if(mine===ctl){spin.remove();msg.textContent=e.name==='AbortError'?'It took too long.':e.message;actions.replaceChildren(btn('Try another photo',()=>$('labelphoto').click(),'pri wide'),btn('Type it in',()=>foodForm({unit:'slice'},undefined,photo),'wide'),details())}}
  finally{clearTimeout(timer)}
 }
