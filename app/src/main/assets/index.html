@@ -222,6 +222,8 @@ const minutes=(st,i)=>(st||[]).filter(x=>phaseOf(x[1])===i).reduce((a,x)=>a+x[0]
 /* wake-ups in the night: awake spells, not counting before falling asleep or after getting up */
 function wakes(st){let n=0,asleep=false,up=false;for(const [,t] of st||[]){if(phaseOf(t)===0){if(asleep&&!up){up=true}}else{if(up)n++;asleep=true;up=false}}return n}
 let sleepTab='Day';
+/* which app a night came from, in words */
+const sourceName=p=>!p?'':p.includes('fittr')?'FITTR HART':p.includes('fitbit')?'Google Health (Fitbit)':p;
 function sleepSheet(){
  const tabs=el('div',{class:'chips'},...['Day','Week','Month'].map(n=>el('button',{'aria-selected':n===sleepTab,onclick:()=>{sleepTab=n;sleepSheet()}},n)));
  const end=new Date(day+'T12:00'),shift=n=>{const x=new Date(end);x.setDate(x.getDate()+n);return x};
@@ -234,6 +236,7 @@ function sleepSheet(){
   const d=days[day]||{},st=d.stages||[],total=st.reduce((a,x)=>a+x[0],0);
   out.push(big(+d.sleep?hm(+d.sleep):'–',+d.sleep?'of '+cfg.hours+' h goal':'no sleep data'));
   if(+d.sleep)out.push(bar(d.sleep,cfg.hours));
+  if(d.sleepFrom)out.push(div('mute','Recorded by '+sourceName(d.sleepFrom)));
   if(total){
    let at=0;const rows=PHASES.filter((p,i)=>minutes(st,i)),boxes=st.map(([m,t])=>{const i=phaseOf(t),row=rows.indexOf(PHASES[i]),r='<rect x="'+(at/total*320)+'" y="'+(row*22+2)+'" width="'+Math.max(1,m/total*320)+'" height="18" rx="3" fill="'+PHASES[i][1]+'"/>';at+=m;return r}).join('');
    out.push(html('chart','<svg viewBox="0 0 320 '+rows.length*22+'" role="img" aria-label="Sleep stages through the night">'+boxes+'</svg>'),d.bed?div('row mute',div('grow','Asleep '+d.bed),div('','Woke '+d.woke)):'',
@@ -437,7 +440,7 @@ function measureSheet(){const md=cur().m||{},inputs=PARTS.map(([k,n])=>{const i=
  sheet('Measurements (cm)',div('mute','Same day each week, before breakfast.'),div('two',...inputs.map(([k,i,n])=>el('label',{},n,i))),btn('Save',()=>{save({m:Object.fromEntries(inputs.map(([k,i])=>[k,i.value]))});close();toast('Measurements saved')},'pri wide'))}
 
 /* coach and email */
-function recent(n){const out={};for(let i=n-1;i>=0;i--){const k=iso(ago(i)),x=days[k];if(!x)continue;const {meals,stages,hrSeries,hr,hrAt,sets,bed,woke,...r}=x;out[k]={...r,...(meals?.length?{kcal:sum(meals,'kcal'),protein:sum(meals,'protein'),foods:meals.map(v=>v.name).slice(0,8)}:{}),...(sets&&n<15?{lifts:sets}:{})}}return out}
+function recent(n){const out={};for(let i=n-1;i>=0;i--){const k=iso(ago(i)),x=days[k];if(!x)continue;const {meals,stages,hrSeries,hr,hrAt,sets,bed,woke,sleepFrom,...r}=x;out[k]={...r,...(meals?.length?{kcal:sum(meals,'kcal'),protein:sum(meals,'protein'),foods:meals.map(v=>v.name).slice(0,8)}:{}),...(sets&&n<15?{lifts:sets}:{})}}return out}
 let history=[];
 /* everything synced that the coach can use: the log, plus sleep detail and today's heart rate */
 function coachLog(){const out=recent(14);
@@ -568,7 +571,7 @@ window.onHealth=r=>{
  persist();if(tab!=='workout'&&tab!=='set')render();/* say what arrived, so a gap can be traced to the app that records it */
  const has=f=>Object.values(r.days).filter(d=>d[f]!==undefined).length;
  const first=Object.keys(r.days).filter(k=>Object.keys(r.days[k]).length).sort()[0];
- $('hcmsg').textContent=(n?'Found data on '+n+' days, since '+new Date(first+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+VITALS.filter(v=>v[0]!=='rhr'&&has(v[0])).map(v=>', '+v[1].toLowerCase()+': '+has(v[0])).join('')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':'')+(r.denied?.length?' Switched off for Dream Body: '+r.denied.join(', ')+'.':'')+(r.denied&&!r.denied.includes('heart rate variability')&&!has('hrv')?' HRV is allowed, but no app has shared any.':'')+(r.denied&&!r.denied.includes('blood oxygen')&&!has('spo2')?' Blood oxygen is allowed, but no app has shared any (Google Health does not share it).':'')+(r.history===false?' Only the last 30 days: to get everything, allow access to past data for Dream Body in Health Connect settings.':'');
+ $('hcmsg').textContent=(n?'Found data on '+n+' days, since '+new Date(first+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'. Steps: '+has('steps')+', sleep: '+has('sleep')+', resting heart rate: '+has('rhr')+', weight: '+has('weight')+VITALS.filter(v=>v[0]!=='rhr'&&has(v[0])).map(v=>', '+v[1].toLowerCase()+': '+has(v[0])).join('')+'.':'Connected, but no data found yet.')+(r.failed?' Some readings failed; try again in a few minutes.':'')+(r.denied?.length?' Switched off for Dream Body: '+r.denied.join(', ')+'.':'')+(r.denied&&!r.denied.includes('heart rate variability')&&!has('hrv')?' HRV is allowed, but no app has shared any.':'')+(r.denied&&!r.denied.includes('blood oxygen')&&!has('spo2')?' Blood oxygen is allowed, but no app has shared any (Google Health does not share it).':'')+(has('sleep')?' Sleep came from: '+[...new Set(Object.values(r.days).map(d=>sourceName(d.sleepFrom)).filter(Boolean))].join(', ')+'.':'')+(r.history===false?' Only the last 30 days: to get everything, allow access to past data for Dream Body in Health Connect settings.':'');
 };
 $('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else toast('Only works in the Android app')};
 /* start again: nothing is removed until the second, clearly labelled tap */

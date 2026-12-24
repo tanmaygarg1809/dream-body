@@ -286,7 +286,13 @@ final class HealthSync {
         for (SleepSessionRecord s : list) {
             byDay.computeIfAbsent(date(s.getEndTime(), zone), k -> new ArrayList<>()).add(s);
         }
-        byDay.forEach((date, night) -> {
+        byDay.forEach((date, all) -> {
+            // Two trackers can record the same night. Mixing them counts everything twice, so use one.
+            String source = pickSource(all);
+            List<SleepSessionRecord> night = new ArrayList<>();
+            for (SleepSessionRecord s : all) {
+                if (source(s).equals(source)) night.add(s);
+            }
             night.sort(Comparator.comparing(SleepSessionRecord::getStartTime));
             long seconds = 0;
             Instant covered = Instant.MIN;
@@ -308,6 +314,7 @@ final class HealthSync {
                 }
             }
             JSONObject day = day(date);
+            put(day, "sleepFrom", source);
             put(day, "bed", clock(night.get(0).getStartTime()));
             put(day, "woke", clock(covered));
             if (seconds > 0) put(day, "sleep", Math.round(seconds / 36.0) / 100.0);
@@ -316,6 +323,30 @@ final class HealthSync {
     }
 
     /** Latest reading and a short trend for today. */
+    private static String source(Record record) {
+        return record.getMetadata().getDataOrigin().getPackageName();
+    }
+
+    /** The FITTR ring when it covered at least half as much as the longest tracker, else the longest. */
+    private static String pickSource(List<SleepSessionRecord> night) {
+        Map<String, Long> seconds = new TreeMap<>();
+        for (SleepSessionRecord s : night) {
+            seconds.merge(source(s), s.getEndTime().getEpochSecond() - s.getStartTime().getEpochSecond(), Long::sum);
+        }
+        String best = "";
+        long longest = 0;
+        for (Map.Entry<String, Long> e : seconds.entrySet()) {
+            if (e.getValue() > longest) {
+                best = e.getKey();
+                longest = e.getValue();
+            }
+        }
+        for (Map.Entry<String, Long> e : seconds.entrySet()) {
+            if (e.getKey().contains("fittr") && e.getValue() * 2 >= longest) return e.getKey();
+        }
+        return best;
+    }
+
     private void heart(LocalDate today, Instant start, Instant end, ZoneId zone) {
         ReadRecordsRequestUsingFilters<HeartRateRecord> request =
                 new ReadRecordsRequestUsingFilters.Builder<>(HeartRateRecord.class)
