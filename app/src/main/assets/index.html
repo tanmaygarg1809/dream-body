@@ -43,7 +43,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .more{background:none;padding:2px 10px;font-size:20px;min-width:0}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--in);border-radius:20px;padding:4px 12px;margin:0;color:var(--ink)}
 .pill input{width:56px;background:none;border:0;padding:4px 0;margin:0;color:var(--ink);font-size:15px}
-.about{font-size:12px;font-style:italic;margin-bottom:6px}.macros{border-top:1px solid var(--line);padding-top:8px}.micro{padding:8px 0;border-bottom:1px solid var(--line)}
+.about{font-size:12px;font-style:italic;margin-bottom:6px}.macros{border-top:1px solid var(--line);padding-top:8px}.nut{padding:10px 0;border-bottom:1px solid var(--line)}.nut .mute{font-size:12px}.tabs{display:flex}.tabs button{flex:1}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -287,13 +287,14 @@ function food(){
  fill($('v-food'),
   card(null,null,div('row',div('grow',big(num(k),'kcal'),div('mute','eaten')),el('div',{style:'text-align:right'},big(num(Math.abs(cfg.kcal-k)),'kcal'),div('mute',k>cfg.kcal?'over':'remaining'))),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:12px;text-align:center'},n,el('div',{style:'color:var(--ink)'},num(sum(m,f))+' / '+t+' g'))))),
-  btn('🧪 Vitamins & minerals',microSheet,'wide'),
+  div('chips tabs',...[['meals','Meals'],['nutrients','Nutrients']].map(([id,label])=>el('button',{'aria-selected':foodTab===id,onclick:()=>{foodTab=id;food()}},label))),
+  ...(foodTab==='nutrients'?nutrients():[
   div('mute card','💡 '+TIPS[new Date(day).getDate()%TIPS.length]),
   ...MEALS.map(slot=>{const inSlot=x=>(MEALS.includes(x.slot)?x.slot:'Snacks')===slot;const items=m.map((x,i)=>[x,i]).filter(([x])=>inSlot(x));
    const before=new Date(day+'T12:00');before.setDate(before.getDate()-1);const prev=(days[iso(before)]?.meals||[]).filter(inSlot);
    return card(null,null,div('row',div('grow',el('b',{},slot),div('mute',items.length?num(sum(items.map(a=>a[0]),'kcal'))+' kcal · P: '+one(sum(items.map(a=>a[0]),'protein'))+' g':'Tap + to log')),btn('+',()=>addSheet(slot),'round pri','Add '+slot)),
     ...items.map(([x,i])=>foodItem(x,i)),
-    !items.length&&prev.length?btn('Copy yesterday: '+prev.map(x=>x.name).join(', '),()=>{save({meals:[...(cur().meals||[]),...prev.map(x=>({...x}))]});toast('Added to '+slot)},'item mute'):'')}));
+    !items.length&&prev.length?btn('Copy yesterday: '+prev.map(x=>x.name).join(', '),()=>{save({meals:[...(cur().meals||[]),...prev.map(x=>({...x}))]});toast('Added to '+slot)},'item mute'):'')})]));
 }
 const NUMS=['kcal','protein','carbs','fat'];
 /* every food has a quantity and a unit; "per" holds the values for one unit so edits never drift */
@@ -324,7 +325,11 @@ function measure(x){
  else qty=1;
  return {unit,qty};
 }
-const MICRO=[['fibre','Fibre','g','Also'],['sugar','Sugars','g','Also'],['vitA','Vitamin A','µg','Vitamins'],['vitC','Vitamin C','mg','Vitamins'],['vitD','Vitamin D','µg','Vitamins'],['vitE','Vitamin E','mg','Vitamins'],['vitK','Vitamin K','µg','Vitamins'],['b6','Vitamin B6','mg','Vitamins'],['b7','Vitamin B7','µg','Vitamins'],['b9','Vitamin B9','µg','Vitamins'],['b12','Vitamin B12','µg','Vitamins'],['calcium','Calcium','mg','Minerals'],['iron','Iron','mg','Minerals'],['magnesium','Magnesium','mg','Minerals'],['phosphorus','Phosphorus','mg','Minerals'],['potassium','Potassium','mg','Minerals'],['sodium','Sodium','mg','Minerals'],['zinc','Zinc','mg','Minerals']];
+/* key, name, unit, group, daily guide for an adult man, whether the guide is an upper limit */
+const MICRO=[['sugar','Total sugars','g','Carbs'],['addedSugar','Added sugars','g','Carbs',()=>cfg.kcal*.05/4,true],['fibre','Fibre','g','Carbs',30],
+ ['satFat','Saturated','g','Fat',()=>cfg.kcal*.1/9,true],['unsatFat','Unsaturated','g','Fat'],['transFat','Trans','g','Fat',()=>cfg.kcal*.02/9,true],
+ ['vitA','Vitamin A','µg','Vitamins',700],['vitC','Vitamin C','mg','Vitamins',40],['vitD','Vitamin D','µg','Vitamins',10],['vitE','Vitamin E','mg','Vitamins',12],['vitK','Vitamin K','µg','Vitamins',75],['b6','Vitamin B6','mg','Vitamins',1.4],['b7','Vitamin B7 (biotin)','µg','Vitamins',50],['b9','Vitamin B9 (folate)','µg','Vitamins',200],['b12','Vitamin B12','µg','Vitamins',1.5],
+ ['calcium','Calcium','mg','Minerals',700],['iron','Iron','mg','Minerals',8.7],['magnesium','Magnesium','mg','Minerals',300],['phosphorus','Phosphorus','mg','Minerals',550],['potassium','Potassium','mg','Minerals',3500],['sodium','Sodium','mg','Minerals',2400,true],['zinc','Zinc','mg','Minerals',9.5],['selenium','Selenium','µg','Minerals',75],['iodine','Iodine','µg','Minerals',140]];
 const MICRO_ASK='"micro":{'+MICRO.map(m=>'"'+m[0]+'":number in '+m[2]).join(',')+'}';
 const cleanMicro=m=>{if(!m||typeof m!=='object')return undefined;const out={};for(const [k] of MICRO)if(Number.isFinite(+m[k]))out[k]=Math.max(0,+m[k]);return Object.keys(out).length?out:undefined};
 const times=(m,n)=>m&&Object.fromEntries(Object.entries(m).map(([k,v])=>[k,Math.round(v*n*100)/100]));
@@ -343,22 +348,38 @@ function foodItem(x,i){
   x.grams&&unitOf(x)!=='g'?div('mute about','About '+x.grams+' g in total'):null,
   div('mute macros','P: '+one(x.protein)+' g · C: '+one(x.carbs)+' g · F: '+one(x.fat)+' g'));
 }
-function microSheet(){
- const list=cur().meals||[],have=list.filter(x=>x.micro),total=k=>one(have.reduce((a,x)=>a+(x.micro[k]||0),0));
- const groups=['Vitamins','Minerals','Also'].flatMap(g=>[el('h2',{},g),...MICRO.filter(m=>m[3]===g).map(([k,n,u])=>el('div',{class:'row micro'},div('grow mute',n),el('b',{},have.some(x=>k in x.micro)?total(k)+' '+u:'–')))]);
- const note=div('mute',list.length?'Rough AI estimates, covering '+have.length+' of '+list.length+' foods today. Not a test of whether you are short of anything.':'Add some food first.');
- const fillIn=list.length>have.length?btn('Estimate the other '+(list.length-have.length),async()=>{
-  if(!cfg.key)return toast('Add your Gemini API key in Settings (⚙) first');
-  fillIn.disabled=true;fillIn.textContent='Estimating…';const on=day,todo=list.filter(x=>!x.micro);
-  try{
-   const out=await gemini([{text:'Estimate micronutrients for each of these foods as eaten. Reply with only JSON: {"items":[{'+MICRO_ASK+'}]} with one entry per food, in the same order. Foods: '+JSON.stringify(todo.map(x=>({name:x.name,quantity:qtyOf(x),unit:unitOf(x),grams:x.grams,kcal:x.kcal})))}],AbortSignal.timeout(90000),null,true);
-   const got=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1)).items;
-   const meals=(days[on].meals||[]).map(m=>{const at=todo.indexOf(m),micro=at<0?null:cleanMicro(got?.[at]?.micro||got?.[at]);if(!micro)return m;const {per,...rest}=m;return {...rest,micro}});
-   days[on]={...days[on],meals};persist();render();if(!$('sheet').hidden&&day===on)microSheet();
-  }catch(e){fillIn.disabled=false;fillIn.textContent='Try again';note.textContent='Could not estimate: '+e.message}},'pri wide'):null;
- sheet('Vitamins & minerals',note,fillIn,...groups);
+let foodTab='meals';
+/* asked once is enough, even if the AI left a value out */
+const missing=x=>!x.micro||!x.full&&MICRO.some(m=>!(m[0] in x.micro));
+function nutrientRow(name,value,unit,guide,limit,colour){
+ const pct=guide&&value!=null?Math.round(value/guide*100):null;
+ return el('div',{class:'nut'},div('row',div('grow',name),el('b',{},value==null?'–':one(value)+' '+unit)),
+  guide?bar(value||0,guide,limit&&pct>100?'var(--red)':colour):null,
+  pct==null?null:div('mute',pct+'% of '+(limit?'daily limit (':'daily guide (')+one(guide)+' '+unit+')'));
 }
-const gramsInput=v=>el('input',{type:'number',step:'any',min:'0',inputmode:'decimal',value:v||''});
+function nutrients(){
+ const list=cur().meals||[],todo=list.filter(missing);
+ const total=k=>list.some(x=>x.micro&&k in x.micro)?list.reduce((a,x)=>a+(x.micro?.[k]||0),0):null;
+ const rows=(g,colour)=>MICRO.filter(m=>m[3]===g).map(([k,n,u,,guide,limit])=>nutrientRow(n,total(k),u,typeof guide==='function'?guide():guide,limit,colour));
+ const note=div('mute',list.length?'Rough AI estimates. Daily guides are general UK figures, not a test of whether you are short of anything.':'Add some food to see your nutrients.');
+ const fillIn=todo.length?btn('Estimate details for '+todo.length+(todo.length>1?' foods':' food'),async()=>{
+  if(!cfg.key)return toast('Add your Gemini API key in Settings (⚙) first');
+  fillIn.disabled=true;fillIn.textContent='Estimating…';const on=day;
+  try{
+   const out=await gemini([{text:'Estimate the nutrients in each of these foods as eaten. Reply with only JSON: {"items":[{'+MICRO_ASK+'}]} with one entry per food, in the same order. Foods: '+JSON.stringify(todo.map(x=>({name:x.name,quantity:qtyOf(x),unit:unitOf(x),grams:x.grams,kcal:x.kcal,protein:x.protein,carbs:x.carbs,fat:x.fat})))}],AbortSignal.timeout(90000),null,true);
+   const got=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1)).items;
+   const meals=(days[on].meals||[]).map(m=>{const at=todo.indexOf(m),micro=at<0?null:cleanMicro(got?.[at]?.micro||got?.[at]);if(!micro)return m;const {per,...rest}=m;return {...rest,full:true,micro:{...m.micro,...micro}}});
+   days[on]={...days[on],meals};persist();render();
+  }catch(e){fillIn.disabled=false;fillIn.textContent='Try again';note.textContent='Could not estimate: '+e.message}},'pri wide'):null;
+ const group=(title,...kids)=>card(null,null,el('h2',{},title),...kids);
+ const sum1=k=>list.length?sum(list,k):null;
+ return [note,fillIn,
+  group('Carbohydrates',nutrientRow('Carbohydrates',sum1('carbs'),'g',cfg.carbs,false,'var(--gold)'),...rows('Carbs','var(--gold)')),
+  group('Protein',nutrientRow('Protein',sum1('protein'),'g',cfg.prot,false,'var(--red)')),
+  group('Fat',nutrientRow('Fat',sum1('fat'),'g',cfg.fat,false,'var(--gold)'),...rows('Fat','var(--gold)')),
+  group('Vitamins',...rows('Vitamins','var(--gold)')),
+  group('Minerals',...rows('Minerals'))];
+}
 function rescale(x,f,n){for(const k of NUMS){const from=x[k]===''||x[k]===undefined?NaN:+x[k];if(!Number.isNaN(from))f[k].value=k==='kcal'?Math.round(from*n):one(from*n)}}
 function editSheet(i){
  const x=cur().meals[i],f={};
