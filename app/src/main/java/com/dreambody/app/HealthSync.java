@@ -435,15 +435,37 @@ final class HealthSync {
                             Long total = group.get(StepsRecord.STEPS_COUNT_TOTAL);
                             if (total != null && total > 0) put(day(group.getStartTime().toLocalDate()), "steps", total);
                         }
-                        finish();
+                        rawSteps(today);
                     }
 
                     @Override
                     public void onError(HealthConnectException error) {
                         failed = true;
-                        finish();
+                        rawSteps(today);
                     }
                 });
+    }
+
+    /**
+     * The daily total above only counts apps on Health Connect's priority list, so a tracker that
+     * is not on it shows nothing. For recent days with no total, add up its records directly,
+     * taking the one app with the most steps so two trackers are not counted twice.
+     */
+    private void rawSteps(LocalDate today) {
+        ZoneId zone = ZoneId.systemDefault();
+        all(StepsRecord.class, today.minusDays(13).atStartOfDay(zone).toInstant(),
+                today.plusDays(1).atStartOfDay(zone).toInstant(), new ArrayList<>(), -1, list -> {
+            Map<LocalDate, Map<String, Long>> byDay = new TreeMap<>();
+            for (StepsRecord r : list) {
+                byDay.computeIfAbsent(date(r.getStartTime(), zone), k -> new TreeMap<>())
+                        .merge(source(r), r.getCount(), Long::sum);
+            }
+            byDay.forEach((date, sources) -> {
+                long most = 0;
+                for (long count : sources.values()) most = Math.max(most, count);
+                if (most > 0 && !day(date).has("steps")) put(day(date), "steps", most);
+            });
+        });
     }
 
     /** Reads every page of a record type, then hands over the whole list. */

@@ -197,7 +197,9 @@ function vitalSheet(f,name,unit){
  sheet(name,
   nums.length>1?html('chart','<svg viewBox="0 0 320 90" role="img" aria-label="Trend of the last readings"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="'+nums.map((v,i)=>(6+i/(nums.length-1)*308)+','+(80-(v-lo)/range*70)).join(' ')+'"/></svg>'):null,
   nums.length>1?div('mute','Last '+nums.length+' readings: lowest '+lo+', highest '+Math.max(...nums)+', average '+(Math.round(mean(nums)*10)/10)+(unit?' '+unit:'')):null,
-  list.length?null:el('p',{},'No readings yet. Check that your health app shares this with Health Connect.'),btn('Sync from Health Connect',syncNow,'wide'),
+  list.length?null:el('p',{},'No readings yet. Check that your health app shares this with Health Connect.'),
+  f==='steps'&&!days[day]?.steps?el('p',{class:'mute'},'No steps for this day. Open your ring or watch app so it sends them to Health Connect, check that Steps is switched on for that app and for Dream Body in Health Connect, then sync.'):null,
+  f==='steps'&&!days[day]?.steps?btn('Choose what Dream Body can read',()=>window.Health?.openHealth?Health.openHealth():toast('Only works in the Android app'),'wide'):null,btn('Sync from Health Connect',syncNow,'wide'),
   ...list.slice(0,60).map(k=>el('div',{class:'row'},div('grow mute',new Date(k+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),el('b',{},days[k][f]+(unit?' '+unit:'')))));
 }
 function home(){
@@ -208,7 +210,7 @@ function home(){
  stages.forEach(([m,t])=>{const [n,c]=names[t]||['Asleep','#8b7fe0'];by[n]={m:(by[n]?.m||0)+m,c}});
  const series=d.hrSeries||[],lo=Math.min(...series),range=Math.max(...series)-lo||1;
  fill($('v-home'),
-  div('three',mini('Steps',+d.steps?num(d.steps):'–','of '+num(cfg.steps),()=>vitalSheet('steps','Steps','')),el('div',{class:'mini'},el('h2',{},'Water'),el('b',{},((d.water||0)/1000).toFixed(2)+' L'),el('div',{class:'step'},btn('−',()=>water(-250),'','Remove 250 ml of water'),btn('+',()=>water(250),'pri','Add 250 ml of water'))),mini('Weight',+d.weight?d.weight+' kg':'–',+d.weight?(day===today?'today':when(day)):'tap to log',metricsSheet)),
+  div('three',mini('Steps',+d.steps?num(d.steps):'–',+d.steps?'of '+num(cfg.steps):'none yet · tap',()=>vitalSheet('steps','Steps','')),el('div',{class:'mini'},el('h2',{},'Water'),el('b',{},((d.water||0)/1000).toFixed(2)+' L'),el('div',{class:'step'},btn('−',()=>water(-250),'','Remove 250 ml of water'),btn('+',()=>water(250),'pri','Add 250 ml of water'))),mini('Weight',+d.weight?d.weight+' kg':'–',+d.weight?(day===today?'today':when(day)):'tap to log',metricsSheet)),
   card('Nutrition',()=>view('food'),big(num(k),'kcal eaten'),div('two adds',btn('📷 Snap food',e=>{e.stopPropagation();snap()},'pri'),btn('✍ Enter manually',e=>{e.stopPropagation();manual()})),btn('📒 My foods and labels',e=>{e.stopPropagation();myFoods()},'wide'),div('mute',k>cfg.kcal?num(k-cfg.kcal)+' over target':num(cfg.kcal-k)+' kcal left'),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:10px'},n+' '+num(sum(d.meals,f))+'/'+t+'g',bar(sum(d.meals,f),t,'var(--gold)'))))),
   energyCard(),
