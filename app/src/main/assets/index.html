@@ -38,6 +38,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .fold summary::after{content:'▾';color:var(--mute);font-size:18px}.fold[open] summary::after{content:'▴'}.fold[open] summary{margin-bottom:8px}.fold:not([open]){padding-bottom:16px}
 #strip button.now,#strip button.now b{color:var(--gold)}#strip button.now{border-color:var(--gold)}#strip button.now[aria-selected=true]{background:var(--gold);color:#0f1113}#strip button.now[aria-selected=true] b{color:#0f1113}
 .edit{color:var(--acc);font-size:13px;white-space:nowrap}
+.adds{margin:10px 0}.adds button{margin:0}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -202,7 +203,7 @@ function home(){
  const series=d.hrSeries||[],lo=Math.min(...series),range=Math.max(...series)-lo||1;
  fill($('v-home'),
   div('three',mini('Steps',+d.steps?num(d.steps):'–','of '+num(cfg.steps),()=>vitalSheet('steps','Steps','')),el('div',{class:'mini'},el('h2',{},'Water'),el('b',{},((d.water||0)/1000).toFixed(2)+' L'),el('div',{class:'step'},btn('−',()=>water(-250),'','Remove 250 ml of water'),btn('+',()=>water(250),'pri','Add 250 ml of water'))),mini('Weight',+d.weight?d.weight+' kg':'–',+d.weight?'today':'tap to log',metricsSheet)),
-  card('Nutrition',()=>view('food'),div('row',div('grow',big(num(k),'kcal eaten')),btn('📷 Snap food',e=>{e.stopPropagation();snap()},'pri')),div('mute',k>cfg.kcal?num(k-cfg.kcal)+' over target':num(cfg.kcal-k)+' kcal left'),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
+  card('Nutrition',()=>view('food'),big(num(k),'kcal eaten'),div('two adds',btn('📷 Snap food',e=>{e.stopPropagation();snap()},'pri'),btn('✍ Enter manually',e=>{e.stopPropagation();manual()})),div('mute',k>cfg.kcal?num(k-cfg.kcal)+' over target':num(cfg.kcal-k)+' kcal left'),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:10px'},n+' '+num(sum(d.meals,f))+'/'+t+'g',bar(sum(d.meals,f),t,'var(--gold)'))))),
   nudge(d,k),
   card('Workout',()=>view('workout'),div('row',div('grow',el('b',{},d.gym?label(d.gym)+' logged':'Start logging your workout'),div('mute',d.gym?Object.values(d.sets||{}).flat().length+' sets':planFor()?'Planned: '+label(planFor()):'Walking day')),el('span',{class:'big'},'›'))),
@@ -318,7 +319,7 @@ function addSheet(slot){
   recent.length?el('h2',{style:'margin-top:16px'},'Recent'):null,list(recent),el('h2',{style:'margin-top:16px'},'Common foods (approximate)'),list(COMMON),
   btn('Type it in myself',()=>review(slot,{name:'',kcal:'',protein:'',carbs:'',fat:''}),'wide'));
 }
-function review(slot,x,detail,photo){
+function review(slot,x,detail,photo,title){
  const f={name:el('input'),kcal:el('input',{type:'number',inputmode:'numeric'}),protein:el('input',{type:'number',inputmode:'numeric'}),carbs:el('input',{type:'number',inputmode:'numeric'}),fat:el('input',{type:'number',inputmode:'numeric'})};
  for(const k in f)f[k].value=x[k]??'';
  let add;const meals=div('chips',...MEALS.map(m=>el('button',{'aria-selected':m===slot,onclick:()=>{slot=m;add.textContent='Add to '+m;[...meals.children].forEach(c=>c.setAttribute('aria-selected',c.textContent===m))}},m)));
@@ -326,7 +327,7 @@ function review(slot,x,detail,photo){
  let times=1;const amount=gramsInput(x.grams);const chips=div('chips',...[[0.5,'Half'],[1,'As estimated'],[1.5,'1½ times'],[2,'Double']].map(([n,label])=>el('button',{'aria-selected':n===1,onclick:e=>{times=n;rescale(x,f,n);if(x.grams)amount.value=Math.round(x.grams*n*10)/10;[...chips.children].forEach(c=>c.setAttribute('aria-selected',c===e.target))}},label)));
  /* typing the real weight adjusts everything, e.g. 5 g of almonds rather than 15 g */
  amount.oninput=()=>{if(x.grams&&+amount.value>0){times=amount.value/x.grams;rescale(x,f,times);[...chips.children].forEach(c=>c.setAttribute('aria-selected',false))}};
- sheet('Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'Calories (kcal)',f.kcal),el('label',{},'Protein (g)',f.protein),el('label',{},'Carbs (g)',f.carbs),el('label',{},'Fat (g)',f.fat)),x.grams?el('label',{},'Amount you had (g)',amount):null,el('label',{},'How much did you eat?'),chips,
+ sheet(title||'Check and add',photo?.src?photo:null,detail?div('mute','Estimate only: '+detail):null,el('label',{},'Food',f.name),div('two',el('label',{},'Calories (kcal)',f.kcal),el('label',{},'Protein (g)',f.protein),el('label',{},'Carbs (g)',f.carbs),el('label',{},'Fat (g)',f.fat)),x.grams?el('label',{},'Amount you had (g)',amount):null,el('label',{},'How much did you eat?'),chips,
   el('label',{},'Meal'),meals,
   add=btn('Add to '+slot,()=>{const name=f.name.value.trim();if(!name||f.kcal.value===''||+f.kcal.value<0)return toast('Enter a name and calories');
    const v=k=>Math.round(+f[k].value||0);save({meals:[...(cur().meals||[]),{slot,name:name+(times===1||x.grams?'':' ×'+times),...(x.grams&&+amount.value>0?{grams:+amount.value}:{}),kcal:v('kcal'),protein:v('protein'),carbs:v('carbs'),fat:v('fat')}]});close();toast('Added to '+slot)},'pri wide'));
@@ -524,6 +525,7 @@ document.querySelectorAll('nav [data-v]').forEach(b=>b.onclick=()=>view(b.datase
 $('gear').onclick=()=>view('set');$('calbtn').onclick=()=>{month=null;calendar()};$('coachbtn').onclick=()=>view('coach');
 const mealNow=()=>{const h=new Date().getHours();return h<11?'Breakfast':h<15?'Lunch':h<18?'Snacks':'Dinner'};
 /* camera or an existing photo; the meal is picked by time of day and can be changed before saving */
+function manual(){review(mealNow(),{name:'',kcal:'',protein:'',carbs:'',fat:''},'',null,'Add food')}
 function snap(){if(!cfg.key){toast('Add your Gemini API key in Settings (⚙) first');return}
  draft={slot:mealNow(),status:el('div'),q:el('input')};
  sheet('Snap food',btn('📷 Take a photo',()=>$('camera').click(),'pri wide'),btn('🖼 Choose from your photos',()=>$('photo').click(),'wide'));
