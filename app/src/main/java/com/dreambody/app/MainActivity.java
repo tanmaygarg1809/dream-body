@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (HealthSync.hasAny(this)) {
-            HealthSync.read(this, this::send);
+            HealthSync.read(this, ask, this::send);
             if (ask && !HealthSync.hasAll(this)) requestPermissions(HealthSync.PERMISSIONS, HEALTH);
         } else if (ask) {
             requestPermissions(HealthSync.PERMISSIONS, HEALTH);
@@ -187,7 +187,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (request != HEALTH || Build.VERSION.SDK_INT < 34) return;
-        if (HealthSync.hasAny(this)) HealthSync.read(this, this::send);
+        if (HealthSync.hasAny(this)) HealthSync.read(this, true, this::send);
         else send("{\"status\":\"denied\"}");
     }
 

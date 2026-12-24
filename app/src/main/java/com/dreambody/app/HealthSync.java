@@ -1,9 +1,11 @@
 package com.dreambody.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.health.connect.AggregateRecordsGroupedByPeriodResponse;
 import android.health.connect.AggregateRecordsRequest;
 import android.health.connect.HealthConnectException;
@@ -46,6 +48,7 @@ import java.time.Period;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.DoubleSummaryStatistics;
@@ -60,8 +63,9 @@ import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 
 /**
- * Reads everything Health Connect will give: all past data when the person has allowed history
- * access, otherwise the last 30 days. All callbacks run on the main thread.
+ * Reads what Health Connect will give, one request at a time: the last 30 days first, so today
+ * shows quickly, then older history. Asking for everything at once, or for years of daily totals,
+ * can leave Health Connect answering nothing for minutes. All callbacks run on the main thread.
  */
 @RequiresApi(34)
 final class HealthSync {
@@ -101,21 +105,34 @@ final class HealthSync {
     private final Executor main;
     private final Consumer<String> done;
     private final JSONObject days = new JSONObject();
-    // Steps, sleep, resting heart rate, weight, today's heart rate and the thirteen extras.
-    private int waiting = 18;
+    private static final int RECENT_DAYS = 30;
     private boolean failed;
     private boolean history;
-    // Record types asked for and not yet answered, so a stall can be named.
+    private boolean full;
+    // Requests still to make. Each is handed a "done" to call when it has its answer.
+    private final ArrayDeque<Task> tasks = new ArrayDeque<>();
+    // Names of requests that did not answer in time.
     private final Set<String> open = new TreeSet<>();
+    private int turn;
+    // Unanswered requests in a row. After three, Health Connect is not going to answer this time.
+    private int misses;
+    private long shown;
     private static HealthSync running;
     private static Consumer<String> queued;
+    private static boolean queuedFull;
     private final Handler clock = new Handler(Looper.getMainLooper());
-    private final Runnable slow = () -> {
-        // Hand over what has arrived. The rest is sent as well if it turns up later.
-        deliver(true);
-        release(this);
-    };
-    private static final long PATIENCE_MS = 25_000;
+    private Runnable patience;
+    private static final long PATIENCE_MS = 20_000;
+
+    private static final class Task {
+        final String name;
+        final Consumer<Runnable> run;
+
+        Task(String name, Consumer<Runnable> run) {
+            this.name = name;
+            this.run = run;
+        }
+    }
     private final JSONArray denied = new JSONArray();
 
     static boolean hasAny(Context context) {
@@ -132,24 +149,27 @@ final class HealthSync {
         return true;
     }
 
-    static void read(Context context, Consumer<String> done) {
+    /** full: also re-read older history. It is read anyway until it has come through once. */
+    static void read(Context context, boolean full, Consumer<String> done) {
         HealthConnectManager manager = context.getSystemService(HealthConnectManager.class);
         if (manager == null) {
             done.accept("{\"status\":\"error\"}");
             return;
         }
-        // One read at a time: overlapping ones slow each other down and can hit Health Connect's limits.
+        // One sync at a time: overlapping ones slow each other down and can hit Health Connect's limits.
         if (running != null) {
             queued = done;
+            queuedFull |= full;
             return;
         }
         HealthSync sync = new HealthSync(manager, context, done);
+        sync.full = full || !sync.prefs().getBoolean("history_read", false);
         running = sync;
-        sync.clock.postDelayed(sync.slow, PATIENCE_MS);
         try {
-            sync.start(context);
+            sync.plan(context);
+            sync.shown = SystemClock.elapsedRealtime();
+            sync.next();
         } catch (RuntimeException e) {
-            sync.clock.removeCallbacks(sync.slow);
             running = null;
             done.accept("{\"status\":\"error\"}");
         }
@@ -162,32 +182,52 @@ final class HealthSync {
         this.done = done;
     }
 
-    private void start(Context context) {
+    private SharedPreferences prefs() {
+        return context.getSharedPreferences("health", Context.MODE_PRIVATE);
+    }
+
+    private void plan(Context context) {
         ZoneId zone = ZoneId.systemDefault();
         LocalDate today = LocalDate.now(zone);
         history = allowed(context, HISTORY);
         for (int i = 0; i < PERMISSIONS.length; i++) {
             if (!allowed(context, i)) denied.put(NAMES[i]);
         }
-        LocalDate first = history ? today.minusYears(ALL_YEARS) : today.minusDays(29);
-        Instant start = first.atStartOfDay(zone).toInstant();
+        LocalDate recent = today.minusDays(RECENT_DAYS - 1);
         Instant end = today.plusDays(1).atStartOfDay(zone).toInstant();
 
         if (allowed(context, 4)) {
-            heart(today, today.atStartOfDay(zone).toInstant(), end, zone);
-        } else finish();
+            add("today's heart rate", next -> heart(today, today.atStartOfDay(zone).toInstant(), end, zone, next));
+        }
+        window(context, recent, today.plusDays(1), zone, true);
+        if (allowed(context, 0)) add("Steps records", next -> rawSteps(today, next));
+        // Show what has arrived before going further back.
+        add("showing", next -> {
+            deliver(true);
+            next.run();
+        });
+        if (full && history) {
+            LocalDate to = recent;
+            for (int year = 0; year < ALL_YEARS; year++) {
+                LocalDate from = to.minusYears(1);
+                window(context, from, to, zone, false);
+                to = from;
+            }
+        }
+    }
 
-        extras(context, start, end, first, today, zone);
+    /** Requests for one stretch of days: from "first" up to, not including, "until". */
+    private void window(Context c, LocalDate first, LocalDate until, ZoneId zone, boolean recent) {
+        Instant start = first.atStartOfDay(zone).toInstant();
+        Instant end = until.atStartOfDay(zone).toInstant();
 
-        if (allowed(context, 0)) steps(first, today);
-        else finish();
-
-        if (allowed(context, 1)) {
-            all(SleepSessionRecord.class, start, end, new ArrayList<>(), -1, list -> sleep(list, today, zone));
-        } else finish();
-
-        if (allowed(context, 2)) {
-            all(RestingHeartRateRecord.class, start, end, new ArrayList<>(), -1, list -> {
+        if (allowed(c, 0)) add("Steps", next -> steps(first, until, next));
+        if (allowed(c, 1)) {
+            add("SleepSession", next -> all(SleepSessionRecord.class, start, end, new ArrayList<>(), -1,
+                    list -> sleep(list, LocalDate.now(zone), zone), next));
+        }
+        if (allowed(c, 2)) {
+            add("RestingHeartRate", next -> all(RestingHeartRateRecord.class, start, end, new ArrayList<>(), -1, list -> {
                 Map<LocalDate, List<RestingHeartRateRecord>> byDay = new TreeMap<>();
                 for (RestingHeartRateRecord r : list) {
                     byDay.computeIfAbsent(date(r.getTime(), zone), k -> new ArrayList<>()).add(r);
@@ -197,118 +237,166 @@ final class HealthSync {
                     for (RestingHeartRateRecord r : records) sum += r.getBeatsPerMinute();
                     put(day(date), "rhr", Math.round(sum / records.size()));
                 });
-            });
-        } else finish();
-
-        if (allowed(context, 3)) {
-            all(WeightRecord.class, start, end, new ArrayList<>(), -1, list -> {
+            }, next));
+        }
+        if (allowed(c, 3)) {
+            add("Weight", next -> all(WeightRecord.class, start, end, new ArrayList<>(), -1, list -> {
                 list.sort(Comparator.comparing(WeightRecord::getTime));
                 // In time order, so the last reading of each day wins.
                 for (WeightRecord r : list) {
                     put(day(date(r.getTime(), zone)), "weight",
                             Math.round(r.getWeight().getInGrams() / 100.0) / 10.0);
                 }
-            });
-        } else finish();
+            }, next));
+        }
+        extras(c, start, end, first, until, zone, recent);
+    }
+
+    private void add(String name, Consumer<Runnable> run) {
+        tasks.add(new Task(name, run));
+    }
+
+    /** Makes the next request, and moves on without it if it takes too long. */
+    private void next() {
+        if (patience != null) clock.removeCallbacks(patience);
+        int mine = ++turn;
+        Task task = tasks.poll();
+        if (task == null) {
+            finishAll();
+            return;
+        }
+        if (SystemClock.elapsedRealtime() - shown > 8_000) deliver(true);
+        patience = () -> {
+            if (turn != mine) return;
+            open.add(task.name);
+            if (++misses >= 3) tasks.clear();
+            next();
+        };
+        clock.postDelayed(patience, PATIENCE_MS);
+        // Posted, so a long run of quick answers cannot pile up on the stack.
+        task.run.accept(() -> clock.post(() -> {
+            if (turn != mine) return;
+            misses = 0;
+            next();
+        }));
+    }
+
+    private void finishAll() {
+        if (full && !failed && open.isEmpty()) prefs().edit().putBoolean("history_read", true).apply();
+        deliver(false);
+        running = null;
+        Consumer<String> waiting = queued;
+        boolean again = queuedFull;
+        queued = null;
+        queuedFull = false;
+        if (waiting != null) read(context, again, waiting);
     }
 
     /** Everything else the health app may hold. Each reading is filed under its own day. */
-    private void extras(Context c, Instant start, Instant end, LocalDate first, LocalDate today, ZoneId zone) {
-        average(c, 6, HeartRateVariabilityRmssdRecord.class, start, end, zone, "hrv",
+    private void extras(Context c, Instant start, Instant end, LocalDate first, LocalDate until, ZoneId zone,
+                        boolean recent) {
+        average(c, 6, "HeartRateVariability", HeartRateVariabilityRmssdRecord.class, start, end, zone, "hrv",
                 r -> r.getTime(), r -> r.getHeartRateVariabilityMillis());
-        average(c, 7, OxygenSaturationRecord.class, start, end, zone, "spo2",
+        average(c, 7, "OxygenSaturation", OxygenSaturationRecord.class, start, end, zone, "spo2",
                 r -> r.getTime(), r -> r.getPercentage().getValue());
-        average(c, 8, RespiratoryRateRecord.class, start, end, zone, "resp",
+        average(c, 8, "RespiratoryRate", RespiratoryRateRecord.class, start, end, zone, "resp",
                 r -> r.getTime(), r -> r.getRate());
-        average(c, 9, BodyFatRecord.class, start, end, zone, "fat",
+        average(c, 9, "BodyFat", BodyFatRecord.class, start, end, zone, "fat",
                 r -> r.getTime(), r -> r.getPercentage().getValue());
-        average(c, 10, Vo2MaxRecord.class, start, end, zone, "vo2",
+        average(c, 10, "Vo2Max", Vo2MaxRecord.class, start, end, zone, "vo2",
                 r -> r.getTime(), r -> r.getVo2MillilitersPerMinuteKilogram());
-        average(c, 12, BloodGlucoseRecord.class, start, end, zone, "glucose",
+        average(c, 12, "BloodGlucose", BloodGlucoseRecord.class, start, end, zone, "glucose",
                 r -> r.getTime(), r -> r.getLevel().getInMillimolesPerLiter());
-        average(c, 13, BodyTemperatureRecord.class, start, end, zone, "temp",
+        average(c, 13, "BodyTemperature", BodyTemperatureRecord.class, start, end, zone, "temp",
                 r -> r.getTime(), r -> r.getTemperature().getInCelsius());
 
         if (allowed(c, 11)) {
-            all(BloodPressureRecord.class, start, end, new ArrayList<>(), -1, list -> {
+            add("BloodPressure", next -> all(BloodPressureRecord.class, start, end, new ArrayList<>(), -1, list -> {
                 list.sort(Comparator.comparing(BloodPressureRecord::getTime));
                 for (BloodPressureRecord r : list) {
                     put(day(date(r.getTime(), zone)), "bp",
                             Math.round(r.getSystolic().getInMillimetersOfMercury()) + "/"
                                     + Math.round(r.getDiastolic().getInMillimetersOfMercury()));
                 }
-            });
-        } else finish();
+            }, next));
+        }
 
-        daily(c, 14, DistanceRecord.DISTANCE_TOTAL, first, today, "km", v -> v.getInMeters() / 1000);
-        // Health Connect counts energy in small calories.
-        daily(c, 15, TotalCaloriesBurnedRecord.ENERGY_TOTAL, first, today, "burn", v -> v.getInCalories() / 1000);
-        daily(c, 16, ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL, first, today, "active", v -> v.getInCalories() / 1000);
-        daily(c, 18, FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL, first, today, "floors", v -> v);
+        // Daily totals are slow to work out, and Health Connect fills in resting energy even for
+        // days nothing was worn, so they are only asked for recent days.
+        if (recent) {
+            daily(c, 15, "calories burned", TotalCaloriesBurnedRecord.ENERGY_TOTAL, first, until, "burn",
+                    // Health Connect counts energy in small calories.
+                    v -> v.getInCalories() / 1000);
+            daily(c, 16, "active calories", ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL, first, until, "active",
+                    v -> v.getInCalories() / 1000);
+            daily(c, 14, "distance", DistanceRecord.DISTANCE_TOTAL, first, until, "km", v -> v.getInMeters() / 1000);
+            daily(c, 18, "floors", FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL, first, until, "floors", v -> v);
+        }
 
         if (allowed(c, 17)) {
-            all(ExerciseSessionRecord.class, start, end, new ArrayList<>(), -1, list -> {
+            add("ExerciseSession", next -> all(ExerciseSessionRecord.class, start, end, new ArrayList<>(), -1, list -> {
+                // Counted afresh each time, so a repeated read cannot double it.
+                Map<LocalDate, long[]> byDay = new TreeMap<>();
                 for (ExerciseSessionRecord r : list) {
-                    JSONObject day = day(date(r.getStartTime(), zone));
-                    long minutes = (r.getEndTime().getEpochSecond() - r.getStartTime().getEpochSecond()) / 60;
-                    put(day, "exMin", day.optLong("exMin") + minutes);
-                    put(day, "exCount", day.optInt("exCount") + 1);
+                    long[] total = byDay.computeIfAbsent(date(r.getStartTime(), zone), k -> new long[2]);
+                    total[0] += (r.getEndTime().getEpochSecond() - r.getStartTime().getEpochSecond()) / 60;
+                    total[1]++;
                 }
-            });
-        } else finish();
+                byDay.forEach((date, total) -> {
+                    put(day(date), "exMin", total[0]);
+                    put(day(date), "exCount", total[1]);
+                });
+            }, next));
+        }
     }
 
     /** One number per day: the average of that day's readings, to one decimal place. */
-    private <T extends Record> void average(Context c, int permission, Class<T> type, Instant start, Instant end,
-                                            ZoneId zone, String key, Function<T, Instant> time,
+    private <T extends Record> void average(Context c, int permission, String name, Class<T> type, Instant start,
+                                            Instant end, ZoneId zone, String key, Function<T, Instant> time,
                                             ToDoubleFunction<T> value) {
-        if (!allowed(c, permission)) {
-            finish();
-            return;
-        }
-        all(type, start, end, new ArrayList<>(), -1, list -> {
+        if (!allowed(c, permission)) return;
+        add(name, next -> all(type, start, end, new ArrayList<>(), -1, list -> {
             Map<LocalDate, DoubleSummaryStatistics> byDay = new TreeMap<>();
             for (T r : list) {
                 byDay.computeIfAbsent(date(time.apply(r), zone), k -> new DoubleSummaryStatistics())
                         .accept(value.applyAsDouble(r));
             }
             byDay.forEach((date, v) -> put(day(date), key, Math.round(v.getAverage() * 10) / 10.0));
-        });
+        }, next));
     }
 
     /** One total per day, de-duplicated by Health Connect across apps. */
-    private <T> void daily(Context c, int permission, AggregationType<T> type, LocalDate first, LocalDate today,
-                           String key, ToDoubleFunction<T> value) {
-        if (!allowed(c, permission)) {
-            finish();
-            return;
-        }
-        AggregateRecordsRequest<T> request = new AggregateRecordsRequest.Builder<T>(
-                new LocalTimeRangeFilter.Builder()
-                        .setStartTime(first.atStartOfDay())
-                        .setEndTime(today.plusDays(1).atStartOfDay())
-                        .build())
-                .addAggregationType(type)
-                .build();
-        manager.aggregateGroupByPeriod(request, Period.ofDays(1), main,
-                new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<T>>, HealthConnectException>() {
-                    @Override
-                    public void onResult(List<AggregateRecordsGroupedByPeriodResponse<T>> groups) {
-                        for (AggregateRecordsGroupedByPeriodResponse<T> group : groups) {
-                            T total = group.get(type);
-                            if (total == null) continue;
-                            double v = Math.round(value.applyAsDouble(total) * 10) / 10.0;
-                            if (v > 0) put(day(group.getStartTime().toLocalDate()), key, v);
+    private <T> void daily(Context c, int permission, String name, AggregationType<T> type, LocalDate first,
+                           LocalDate until, String key, ToDoubleFunction<T> value) {
+        if (!allowed(c, permission)) return;
+        add(name, next -> {
+            AggregateRecordsRequest<T> request = new AggregateRecordsRequest.Builder<T>(
+                    new LocalTimeRangeFilter.Builder()
+                            .setStartTime(first.atStartOfDay())
+                            .setEndTime(until.atStartOfDay())
+                            .build())
+                    .addAggregationType(type)
+                    .build();
+            manager.aggregateGroupByPeriod(request, Period.ofDays(1), main,
+                    new OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<T>>, HealthConnectException>() {
+                        @Override
+                        public void onResult(List<AggregateRecordsGroupedByPeriodResponse<T>> groups) {
+                            for (AggregateRecordsGroupedByPeriodResponse<T> group : groups) {
+                                T total = group.get(type);
+                                if (total == null) continue;
+                                double v = Math.round(value.applyAsDouble(total) * 10) / 10.0;
+                                if (v > 0) put(day(group.getStartTime().toLocalDate()), key, v);
+                            }
+                            next.run();
                         }
-                        finish();
-                    }
 
-                    @Override
-                    public void onError(HealthConnectException error) {
-                        failed = true;
-                        finish();
-                    }
-                });
+                        @Override
+                        public void onError(HealthConnectException error) {
+                            failed = true;
+                            next.run();
+                        }
+                    });
+        });
     }
 
     /** A night belongs to the day you wake up on. */
@@ -378,7 +466,7 @@ final class HealthSync {
         return best;
     }
 
-    private void heart(LocalDate today, Instant start, Instant end, ZoneId zone) {
+    private void heart(LocalDate today, Instant start, Instant end, ZoneId zone, Runnable next) {
         ReadRecordsRequestUsingFilters<HeartRateRecord> request =
                 new ReadRecordsRequestUsingFilters.Builder<>(HeartRateRecord.class)
                         .setTimeRangeFilter(range(start, end))
@@ -404,13 +492,13 @@ final class HealthSync {
                             }
                             put(day, "hrSeries", series);
                         }
-                        finish();
+                        next.run();
                     }
 
                     @Override
                     public void onError(HealthConnectException error) {
                         failed = true;
-                        finish();
+                        next.run();
                     }
                 });
     }
@@ -419,11 +507,11 @@ final class HealthSync {
         return context.checkSelfPermission(PERMISSIONS[i]) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void steps(LocalDate first, LocalDate today) {
+    private void steps(LocalDate first, LocalDate until, Runnable next) {
         AggregateRecordsRequest<Long> request = new AggregateRecordsRequest.Builder<Long>(
                 new LocalTimeRangeFilter.Builder()
                         .setStartTime(first.atStartOfDay())
-                        .setEndTime(today.plusDays(1).atStartOfDay())
+                        .setEndTime(until.atStartOfDay())
                         .build())
                 .addAggregationType(StepsRecord.STEPS_COUNT_TOTAL)
                 .build();
@@ -435,13 +523,13 @@ final class HealthSync {
                             Long total = group.get(StepsRecord.STEPS_COUNT_TOTAL);
                             if (total != null && total > 0) put(day(group.getStartTime().toLocalDate()), "steps", total);
                         }
-                        rawSteps(today);
+                        next.run();
                     }
 
                     @Override
                     public void onError(HealthConnectException error) {
                         failed = true;
-                        rawSteps(today);
+                        next.run();
                     }
                 });
     }
@@ -451,7 +539,7 @@ final class HealthSync {
      * is not on it shows nothing. For recent days with no total, add up its records directly,
      * taking the one app with the most steps so two trackers are not counted twice.
      */
-    private void rawSteps(LocalDate today) {
+    private void rawSteps(LocalDate today, Runnable next) {
         ZoneId zone = ZoneId.systemDefault();
         all(StepsRecord.class, today.minusDays(13).atStartOfDay(zone).toInstant(),
                 today.plusDays(1).atStartOfDay(zone).toInstant(), new ArrayList<>(), -1, list -> {
@@ -465,38 +553,35 @@ final class HealthSync {
                 for (long count : sources.values()) most = Math.max(most, count);
                 if (most > 0 && !day(date).has("steps")) put(day(date), "steps", most);
             });
-        });
+        }, next);
     }
 
     /** Reads every page of a record type, then hands over the whole list. */
     private <T extends Record> void all(Class<T> type, Instant start, Instant end, List<T> found, long page,
-                                        Consumer<List<T>> use) {
+                                        Consumer<List<T>> use, Runnable next) {
         ReadRecordsRequestUsingFilters.Builder<T> builder = new ReadRecordsRequestUsingFilters.Builder<>(type)
                 .setTimeRangeFilter(range(start, end))
                 .setPageSize(1000);
         if (page != -1) builder.setPageToken(page);
-        open.add(type.getSimpleName().replace("Record", ""));
         manager.readRecords(builder.build(), main,
                 new OutcomeReceiver<ReadRecordsResponse<T>, HealthConnectException>() {
                     @Override
                     public void onResult(ReadRecordsResponse<T> response) {
                         found.addAll(response.getRecords());
-                        long next = response.getNextPageToken();
-                        if (next != -1) {
-                            all(type, start, end, found, next, use);
+                        long token = response.getNextPageToken();
+                        if (token != -1) {
+                            all(type, start, end, found, token, use, next);
                             return;
                         }
-                        open.remove(type.getSimpleName().replace("Record", ""));
                         use.accept(found);
-                        finish();
+                        next.run();
                     }
 
                     @Override
                     public void onError(HealthConnectException error) {
                         failed = true;
-                        open.remove(type.getSimpleName().replace("Record", ""));
                         use.accept(found);
-                        finish();
+                        next.run();
                     }
                 });
     }
@@ -526,26 +611,14 @@ final class HealthSync {
         }
     }
 
-    private void finish() {
-        if (--waiting > 0) return;
-        clock.removeCallbacks(slow);
-        deliver(false);
-        release(this);
-    }
-
-    private static void release(HealthSync sync) {
-        if (running != sync) return;
-        running = null;
-        Consumer<String> next = queued;
-        queued = null;
-        if (next != null) read(sync.context, next);
-    }
-
-    private void deliver(boolean timedOut) {
+    /** more: further requests are still to come. */
+    private void deliver(boolean more) {
+        shown = SystemClock.elapsedRealtime();
         JSONObject result = new JSONObject();
         put(result, "status", "ok");
         put(result, "failed", failed);
-        if (timedOut) put(result, "waitingFor", String.join(", ", open));
+        put(result, "more", more);
+        if (!open.isEmpty()) put(result, "waitingFor", String.join(", ", open));
         put(result, "history", history);
         put(result, "denied", denied);
         put(result, "days", days);
