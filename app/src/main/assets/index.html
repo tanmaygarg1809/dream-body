@@ -43,7 +43,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .more{background:none;padding:2px 10px;font-size:20px;min-width:0}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--in);border-radius:20px;padding:4px 12px;margin:0;color:var(--ink)}
 .pill input{width:56px;background:none;border:0;padding:4px 0;margin:0;color:var(--ink);font-size:15px}
-.about{font-size:12px;font-style:italic;margin-bottom:6px}.macros{border-top:1px solid var(--line);padding-top:8px}.nut{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.nut b{font-size:13px;color:var(--mute)}.nut .mute{font-size:12px;text-align:center;margin-top:4px}.burnline{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);text-align:center}.tabs{display:flex}.tabs button{flex:1}
+.about{font-size:12px;font-style:italic;margin-bottom:6px}.macros{border-top:1px solid var(--line);padding-top:8px}.nut{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.nut b{font-size:13px;color:var(--mute)}.nut .mute{font-size:12px;text-align:center;margin-top:4px}.warn{color:var(--warn)}.burnline{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);text-align:center}.tabs{display:flex}.tabs button{flex:1}
 .stage{display:flex;height:28px;border-radius:14px;overflow:hidden;margin:10px 0;background:var(--line)}
 svg{display:block;max-width:100%}.chart svg{width:100%;height:auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;background:var(--card);border-top:1px solid var(--line);padding:6px 4px 10px}
@@ -325,6 +325,12 @@ const RULES=[[/biscuit|cookie|\brusk|rice cake|sandwich|\bwraps?\b|burger/,'piec
  [/samosa|pakora|ladoo|laddu|muffin|kebab|\bbars?\b/,'piece',80],
  [/chicken|paneer|\bfish\b|tofu|meat|lamb|cheese|\bnuts\b|seeds/,'g',1]];
 const rule=name=>RULES.find(r=>r[0].test(String(name||'').toLowerCase()));
+/* "Gm", "grams", "ML" and "Slices" are all the same units written differently */
+const SPELT={g:'g',gm:'g',gms:'g',gr:'g',gram:'g',grams:'g',gramme:'g',grammes:'g',ml:'ml',mls:'ml',millilitre:'ml',millilitres:'ml',milliliter:'ml',milliliters:'ml',pieces:'piece',pc:'piece',pcs:'piece',slices:'slice',cups:'cup',bowls:'bowl',scoops:'scoop'};
+const canon=u=>{const t=String(u||'').trim().toLowerCase().replace(/\.$/,'');return SPELT[t]||t};
+/* protein, carbs and fat cannot hold much more energy than the calories given */
+const oddMacros=(kcal,p,c,f)=>+kcal>0&&4*p+4*c+9*f>kcal*1.3+20;
+const ODD='⚠ Protein, carbs and fat add up to more than these calories. Check them against the packet.';
 /* what to show for a food: its own unit, unless it has none, says "serving", or is a drink/countable kept in grams */
 function measure(x){
  const r=rule(x.name),has=x.unit&&x.unit!=='serving';
@@ -361,7 +367,8 @@ function foodItem(x,i){
  return div('food',div('row',el('b',{class:'grow'},x.name),btn('⋯',()=>editSheet(i),'more','Edit or delete '+x.name)),
   div('row',el('label',{class:'pill'},qty,el('span',{},'✎')),el('span',{class:'pill'},unitOf(x)),el('span',{class:'grow'}),el('b',{},num(x.kcal)+' kcal')),
   x.grams&&!['g','ml'].includes(unitOf(x))?div('mute about','About '+x.grams+' g in total'):null,
-  div('mute macros','P: '+one(x.protein)+' g · C: '+one(x.carbs)+' g · F: '+one(x.fat)+' g'));
+  div('mute macros','P: '+one(x.protein)+' g · C: '+one(x.carbs)+' g · F: '+one(x.fat)+' g'),
+  oddMacros(x.kcal,x.protein,x.carbs,x.fat)?div('mute warn',ODD):null);
 }
 let foodTab='meals';
 /* asked once is enough, even if the AI left a value out */
@@ -655,8 +662,8 @@ function myFoods(){
 }
 /* a saved food's values are for "per" units: 100 for ml and g, as printed on packets, otherwise 1 */
 function tidy(x){
- let unit=String(x.unit||'').trim().replace(/^serving$/i,''),per=+x.per||0;
- const printed=unit.match(/^(\d+)\s*(g|ml)$/i);if(printed){unit=printed[2].toLowerCase();per=+printed[1]}
+ let unit=canon(x.unit).replace(/^serving$/,''),per=+x.per||0;
+ const printed=unit.match(/^(\d+)\s*(g|gm|gms|grams?|ml)$/i);if(printed){unit=canon(printed[2]);per=+printed[1]}
  unit=unit||rule(x.name)?.[1]||'piece';
  const loose=unit==='g'||unit==='ml';
  /* no food has more than 9 kcal in a gram, so bigger figures for "1 ml" are really per 100 */
@@ -671,14 +678,14 @@ function eaten(x,n,slot){
 /* "how much did you have" and which meal, shared by the label and saved-food screens */
 function howMuch(read,start){
  let slot=mealNow(),add;
- const count=el('input',{type:'number',step:'any',min:'0',inputmode:'decimal',value:start}),label=el('span'),total=div('est');
+ const count=el('input',{type:'number',step:'any',min:'0',inputmode:'decimal',value:start}),label=el('span'),total=div('est'),warn=div('mute warn');
  const show=()=>{const x=read(),n=+count.value;label.textContent='How much did you have? ('+x.unit+')';
-  if(!(n>0)){total.textContent='';return}const e=eaten(x,n,slot);total.textContent=e.kcal+' kcal · protein '+e.protein+' g · carbs '+e.carbs+' g · fat '+e.fat+' g'};
+  warn.textContent=oddMacros(x.kcal,x.protein,x.carbs,x.fat)?ODD:'';if(!(n>0)){total.textContent='';return}const e=eaten(x,n,slot);total.textContent=e.kcal+' kcal · protein '+e.protein+' g · carbs '+e.carbs+' g · fat '+e.fat+' g'};
  count.oninput=show;
  const meals=div('chips',...MEALS.map(m=>el('button',{'aria-selected':m===slot,onclick:()=>{slot=m;add.textContent='Add to '+m;[...meals.children].forEach(c=>c.setAttribute('aria-selected',c.textContent===m))}},m)));
  const button=action=>add=btn('Add to '+slot,()=>{if(!(+count.value>0))return toast('Enter how much you had');action(+count.value,slot)},'pri wide');
  const log=(x,n,slot)=>{save({meals:[...(cur().meals||[]),eaten(x,n,slot)]});close();toast('Added to '+slot)};
- return {show,button,log,nodes:[el('label',{},label,count),total,el('label',{},'Meal'),meals]};
+ return {show,button,log,nodes:[warn,el('label',{},label,count),total,el('label',{},'Meal'),meals]};
 }
 function foodForm(x,i,photo){
  x=tidy(x);
@@ -805,5 +812,8 @@ $('reset').onclick=resetSheet;
 $('hcperm').onclick=()=>{if(window.Health?.openHealth)Health.openHealth();else toast('Only works in the Android app')};
 $('hc').onclick=()=>{if(window.Health){$('hcmsg').textContent='Syncing…';syncWatch();Health.connect()}else onHealth({status:'unsupported'})};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return void mail(false);const n=iso(new Date());if(n!==today){if(day===today)day=n;today=n;if($('sheet').hidden)render()}if(Date.now()-lastSync>900000){lastSync=Date.now();window.Health?.sync()}});
+/* repair units saved under another spelling, so 100 "Gm" no longer counts as 100 lots of 100 g */
+{let fixed=false;for(const d of Object.values(days))for(const [i,m] of (d.meals||[]).entries()){const u=canon(m.unit);if(!m.unit||u===m.unit)continue;const y={...m,unit:u};if(u==='g'||u==='ml'){y.grams=+m.qty||+m.grams||0;delete y.per}d.meals[i]=y;fixed=true}
+ if(fixed)persist()}
 window.pullWater();render();remind();window.Health?.sync();mail(false);
 </script></body></html>
