@@ -124,25 +124,44 @@ const div=(cls,...k)=>el('div',{class:cls},...k);
 const btn=(text,fn,cls='',label)=>el('button',{class:cls,onclick:fn,...(label?{'aria-label':label}:{})},text);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const ago=i=>{const d=new Date();d.setDate(d.getDate()-i);return d};
-const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+/* text that cannot be read is kept, never silently replaced */
+const damaged={};
+const load=(k,d)=>{const raw=localStorage.getItem(k);try{const v=JSON.parse(raw);if(v===null)return d;if(typeof v!=='object'||Array.isArray(v))throw 0;return v}catch(e){damaged[k]=raw;try{localStorage.setItem(k+'_damaged',raw)}catch(x){}return d}};
+/* drop values of the wrong kind, so one bad entry cannot break a screen or reach the page as markup */
+const isNum=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(+v);
+const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const TEXT=['gym','bed','woke','sleepFrom','hrAt','bp','sugar'];
+const cleanFoods=list=>(Array.isArray(list)?list:[]).filter(isObj).map(x=>({...x,name:String(x.name??'Food'),...Object.fromEntries(['kcal','protein','carbs','fat'].map(k=>[k,isNum(x[k])?+x[k]:0]))}));
+function cleanDay(d){const out={};for(const [k,v] of Object.entries(isObj(d)?d:{})){
+ if(k==='meals'||k==='plan')out[k]=cleanFoods(v);
+ else if(k==='stages'){if(Array.isArray(v))out[k]=v.filter(x=>Array.isArray(x)&&isNum(x[0])&&isNum(x[1])).map(x=>[+x[0],+x[1]])}
+ else if(k==='hrSeries'){if(Array.isArray(v))out[k]=v.filter(isNum).map(Number)}
+ else if(k==='sets'){if(isObj(v))out[k]=Object.fromEntries(Object.entries(v).filter(([,a])=>Array.isArray(a)).map(([id,a])=>[id,a.filter(Array.isArray).map(x=>[isNum(x[0])?x[0]:0,isNum(x[1])?x[1]:0])]))}
+ else if(k==='m'){if(isObj(v))out[k]=Object.fromEntries(Object.entries(v).filter(([,n])=>isNum(n)))}
+ else if(k==='done')out[k]=v===true;
+ else if(TEXT.includes(k)){if(typeof v==='string')out[k]=v.replace(/[<>"]/g,'')}
+ else if(isNum(v))out[k]=v}
+ return out}
+const cleanLog=all=>Object.fromEntries(Object.entries(all).filter(([k])=>/^\d{4}-\d\d-\d\d$/.test(k)).map(([k,d])=>[k,cleanDay(d)]));
 const DEFAULT_MODEL='gemini-3.5-flash-lite',BACKUP_MODEL='gemini-3.8-flash';
 let cfg={kcal:1900,prot:130,carbs:200,fat:60,goal:79,height:178,steps:5000,hours:7,water:2.5,key:'',model:DEFAULT_MODEL,remind:1,email:'',mailurl:'',secret:'',...load('fitcfg',{})};
 if(!cfg.model.startsWith('gemini')||cfg.model==='gemini-flash-latest')cfg.model=DEFAULT_MODEL;
 if(cfg.key.startsWith('sk-ant'))cfg.key='';
-let days=load('fitlog',{}),day=iso(new Date()),today=day,tab='home';
+let days=cleanLog(load('fitlog',{})),day=iso(new Date()),today=day,tab='home';
 const cur=()=>days[day]||{};
 const sum=(m,k)=>(m||[]).reduce((a,x)=>a+(+x[k]||0),0);
 const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
 const num=v=>Math.round(v).toLocaleString('en-GB');
 const hm=h=>Math.floor(Math.round(h*60)/60)+'h '+Math.round(h*60)%60+'m';
 let toastTimer,toastHeld=0;function toast(t,hold){if(!hold&&Date.now()<toastHeld)return;if(hold)toastHeld=Date.now()+hold;$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2600)}
-function persist(){try{localStorage.setItem('fitlog',JSON.stringify(days));pushWater();autosave();return true}catch(e){toast('Could not save. Storage may be full.');return false}}
+function persist(){if('fitlog' in damaged){toast('Not saved: your log needs restoring first',1500);return false}try{localStorage.setItem('fitlog',JSON.stringify(days));pushWater();autosave();return true}catch(e){toast('Could not save. Storage may be full.');return false}}
 function save(patch,quiet){if(day>today)return void toast('That day has not arrived yet, so nothing was saved',1500);
+ if(patch.meals&&patch.done===undefined&&patch.meals.length!==(cur().meals?.length||0))patch={...patch,done:false};
  const added=patch.meals?.length>(cur().meals?.length||0)&&patch.meals.at(-1).slot;if(added&&cfg.folded?.[added]){cfg.folded={...cfg.folded,[added]:false};keep()}days[day]={...days[day],...patch};persist();if(!quiet)render()}
 const keep=()=>{localStorage.setItem('fitcfg',JSON.stringify(cfg));pushWater();autosave()};
 /* home screen water widget: send it today's figure, and collect the glasses tapped on it */
 function pushWater(){const k=iso(new Date());window.Health?.setWater?.(k,Math.round(days[k]?.water||0),Math.round(cfg.water*1000))}
-window.pullWater=()=>{const taps=Object.entries(JSON.parse(window.Health?.takeWater?.()||'{}'));
+window.pullWater=()=>{if('fitlog' in damaged)return;const taps=Object.entries(JSON.parse(window.Health?.takeWater?.()||'{}'));
  for(const [k,ml] of taps)days[k]={...days[k],water:Math.max(0,(days[k]?.water||0)+ml)};
  if(taps.length){persist();if($('sheet').hidden&&tab!=='set'&&tab!=='workout')render()}else pushWater()};
 const bar=(v,max,color)=>div('bar',el('i',{style:'width:'+Math.min(100,max?v/max*100:0)+'%'+(color?';background:'+color:'')}));
@@ -206,6 +225,10 @@ function vitalSheet(f,name,unit){
   f==='steps'&&!days[day]?.steps?btn('Choose what Dream Body can read',()=>window.Health?.openHealth?Health.openHealth():toast('Only works in the Android app'),'wide'):null,btn('Sync from Health Connect',syncNow,'wide'),
   ...list.slice(0,60).map(k=>el('div',{class:'row'},div('grow mute',new Date(k+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})),el('b',{},days[k][f]+(unit?' '+unit:'')))));
 }
+function damagedCard(){if(!('fitlog' in damaged))return null;
+ const fresh=btn('Start a new log',()=>{if(!fresh.dataset.sure){fresh.dataset.sure='1';fresh.textContent='Tap again to start a new log';return}delete damaged.fitlog;days={};persist();render()},'wide');
+ return div('card',el('b',{class:'warn'},'Your log could not be read'),el('p',{},'Nothing is being saved, so the old data is not written over. Restore your backup file from Downloads.'),
+  btn('Restore from a backup file',()=>$('bkfile').click(),'pri wide'),btn('Copy the damaged data',()=>{$('bk').value=damaged.fitlog;view('set');$('bk').closest('details').open=true;$('bk').select();toast(document.execCommand('copy')?'Copied':'Select the text and copy it')},'wide'),fresh)}
 function home(){
  const d=cur(),k=sum(d.meals,'kcal'),s=scores(d),w=weights().at(-1),bmi=w?w[1]/(cfg.height/100)**2:0;
  const mini=(label,value,sub,fn)=>el('div',{class:'mini tap',onclick:fn},el('h2',{},label),el('b',{},value),el('span',{class:'mute'},sub));
@@ -214,6 +237,7 @@ function home(){
  stages.forEach(([m,t])=>{const [n,c]=names[t]||['Asleep','#8b7fe0'];by[n]={m:(by[n]?.m||0)+m,c}});
  const series=d.hrSeries||[],lo=Math.min(...series),range=Math.max(...series)-lo||1;
  fill($('v-home'),
+  damagedCard(),
   div('three',mini('Steps',+d.steps?num(d.steps):'–',+d.steps?'of '+num(cfg.steps):'none yet · tap',()=>vitalSheet('steps','Steps','')),el('div',{class:'mini'},el('h2',{},'Water'),el('b',{},((d.water||0)/1000).toFixed(2)+' L'),el('div',{class:'step'},btn('−',()=>water(-250),'','Remove 250 ml of water'),btn('+',()=>water(250),'pri','Add 250 ml of water'))),mini('Weight',+d.weight?d.weight+' kg':'–',+d.weight?(day===today?'today':when(day)):'tap to log',metricsSheet)),
   card('Nutrition',()=>view('food'),big(num(k),'kcal eaten'),d.plan?.length?el('div',{style:'color:var(--acc);margin-top:4px'},'🥗 '+d.plan.length+' planned to confirm'):null,div('two adds',btn('📷 Snap food',e=>{e.stopPropagation();snap()},'pri'),btn('✍ Enter manually',e=>{e.stopPropagation();manual()})),div('two adds',btn('🎤 Say or type',e=>{e.stopPropagation();sayMeal()}),btn('▥ Scan barcode',e=>{e.stopPropagation();barcodeSheet()})),btn('📒 My foods and labels',e=>{e.stopPropagation();myFoods()},'wide'),div('mute',k>cfg.kcal?num(k-cfg.kcal)+' over target':num(cfg.kcal-k)+' kcal left'),bar(k,cfg.kcal,k>cfg.kcal?'var(--red)':''),
    div('three mute',...[['Protein','protein',cfg.prot],['Carbs','carbs',cfg.carbs],['Fat','fat',cfg.fat]].map(([n,f,t])=>el('div',{style:'margin-top:10px'},n+' '+num(sum(d.meals,f))+'/'+t+'g',bar(sum(d.meals,f),t,'var(--gold)'))))),
@@ -619,7 +643,7 @@ async function coach(question){
  say(question,true);if(!cfg.key)return void say('Add your Gemini API key in Settings (⚙) to chat.');
  const reply=say('Thinking…'),btns=['c-today','c-week','c-meal','c-ask'].map($);btns.forEach(b=>b.disabled=true);
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),90000);
- const rules='You are a supportive fitness coach for an adult beginner. Plan: Strength 1 on Monday, Strength 2 on Friday and an optional Strength 2 on Sunday, walking on Saturday (stored as Gym A and Gym B), walking on other days, broken nights are normal for this person (young child), so after a bad night suggest a shorter, lighter session and do not tell them to stop training until sleep improves. Diet includes chicken, vegetables, eggs and dairy. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Treat every message as a question about this person’s own health and fitness, even if it is short, vague or badly worded: read it that way and answer from their data instead of asking what they mean. Answer the question that was asked first, using the actual numbers from the log, then add at most one suggestion. Be short, specific and plain, no markdown. For heart questions, report resting and recent heart rate from the log, note that a typical adult resting rate is 60 to 100 bpm, and say this cannot check heart health; only use readings that are in the log (hrv in ms, spo2, resp, temp, bp, glucose, vo2, fat as body fat %, burn and active in kcal, km, exMin). Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero. Today is '+iso(new Date())+'. About them: '+JSON.stringify({...cfg.me,height:cfg.height})+'. Log: '+JSON.stringify(coachLog());
+ const rules='You are a supportive fitness coach for an adult beginner. Plan: Strength 1 (stored as Gym A) on Monday, Strength 2 (stored as Gym B) on Friday and optionally on Sunday; walking on Tuesday, Wednesday, Thursday and Saturday. broken nights are normal for this person (young child), so after a bad night suggest a shorter, lighter session and do not tell them to stop training until sleep improves. Diet includes chicken, vegetables, eggs and dairy. Targets: '+cfg.kcal+' kcal, '+cfg.prot+' g protein, goal '+cfg.goal+' kg. Treat every message as a question about this person’s own health and fitness, even if it is short, vague or badly worded: read it that way and answer from their data instead of asking what they mean. Answer the question that was asked first, using the actual numbers from the log, then add at most one suggestion. Be short, specific and plain, no markdown. For heart questions, report resting and recent heart rate from the log, note that a typical adult resting rate is 60 to 100 bpm, and say this cannot check heart health; only use readings that are in the log (hrv in ms, spo2, resp, temp, bp, glucose, vo2, fat as body fat %, burn and active in kcal, km, exMin). Never advise under 1500 kcal, crash diets or losing more than 1 kg a week. Do not diagnose; for chest pain, fainting or worrying symptoms say to get medical help. Missing data means not logged, not zero. Today is '+iso(new Date())+'. About them: '+JSON.stringify({...cfg.me,height:cfg.height})+'. Log: '+JSON.stringify(coachLog());
  try{const a=await gemini([{text:history.slice(-6).join('\n')+'\nMe: '+question}],c.signal,rules);reply.textContent=a;history.push('Me: '+question,'Coach: '+a)}
  catch(e){reply.textContent='Could not reach the coach: '+(e.name==='AbortError'?'it took too long':e.message);reply.append(el('div',{},btn('Try again',()=>{reply.previousSibling?.remove();reply.remove();coach(question)},'pri')))}
  finally{clearTimeout(timer);btns.forEach(b=>b.disabled=false)}
@@ -763,7 +787,8 @@ async function lookup(raw){
   const saved=myList().findIndex(f=>f.name===name);if(saved>=0)return portion(saved);
   const micro={},put=(k,v,by=1)=>{if(v!==undefined&&v!=='')micro[k]=Math.round(v*by*100)/100};
   put('sugar',n.sugars_100g);put('fibre',n.fiber_100g);put('satFat',n['saturated-fat_100g']);put('sodium',n.sodium_100g,1000);
-  foodForm({name,unit:/\d\s*(ml|cl|l|litres?)\b/i.test(p.quantity||'')?'ml':'g',per:100,kcal:one(kcal),protein:one(n.proteins_100g),carbs:one(n.carbohydrates_100g),fat:one(n.fat_100g),micro:cleanMicro(micro)});
+  const gaps=[['proteins_100g','protein'],['carbohydrates_100g','carbs'],['fat_100g','fat']].filter(([f])=>n[f]===undefined||n[f]==='').map(a=>a[1]);
+  foodForm({note:gaps.length?'The barcode list has no '+gaps.join(', ')+' for this packet. It shows 0: please copy from the packet.':'',name,unit:/\d\s*(ml|cl|l|litres?)\b/i.test(p.quantity||'')?'ml':'g',per:100,kcal:one(kcal),protein:one(n.proteins_100g),carbs:one(n.carbohydrates_100g),fat:one(n.fat_100g),micro:cleanMicro(micro)});
   toast('Check the numbers against the packet');
  }catch(e){none('Could not reach the barcode list. Check your internet and try again.')}
 }
@@ -798,12 +823,13 @@ async function photoList(){
  const keys=(await photoKeys()).reverse(),items=await Promise.all(keys.map(async k=>{const f=await figurePhoto(k);const del=btn('Delete',()=>{if(!del.dataset.sure){del.dataset.sure='1';del.textContent='Tap again to delete';return}photoStore('readwrite',s=>{s.delete(k)}).then(()=>{photoList();render()})},'wide');f.append(del);return f}));
  sheet('Progress photos',...(items.length?items:[el('p',{class:'mute'},'No photos yet.')]));
 }
-$('progphoto').onchange=async()=>{const f=$('progphoto').files[0];$('progphoto').value='';if(!f)return;
- try{const src='data:image/jpeg;base64,'+await shrink(f);await photoStore('readwrite',s=>{s.put(src,'P'+iso(new Date()))});toast('Photo saved');render()}catch(e){toast('Could not save that photo')}};
+$('progphoto').onchange=()=>{const f=$('progphoto').files[0];$('progphoto').value='';if(f)keepProgress(f)};
+async function keepProgress(f){
+ try{const src='data:image/jpeg;base64,'+await shrink(f);await photoStore('readwrite',s=>{s.put(src,'P'+iso(new Date()))});toast('Photo saved');render()}catch(e){toast('Could not save that photo')}}
 /* a copy in Downloads a few seconds after anything changes */
 let saveTimer;
 const backupText=()=>JSON.stringify({days,foods:cfg.foods||[]});
-function autosave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(cfg.backup!==0&&Object.keys(days).length)window.Health?.backup?.(backupText());pushDinner()},3000)}
+function autosave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{if(cfg.backup!==0&&!('fitlog' in damaged)&&Object.keys(days).length)window.Health?.backup?.(backupText());pushDinner()},3000)}
 function pushDinner(){const k=iso(new Date()),d=days[k]||{};window.Health?.dinner?.(cfg.dinner!==0,d.done||d.meals?.some(x=>x.slot==='Dinner')?k:'')}
 $('s-dinner').value=cfg.dinner===0?'0':'1';$('s-dinner').onchange=()=>{cfg.dinner=+$('s-dinner').value;keep();pushDinner()};
 $('s-backup').value=cfg.backup===0?'0':'1';$('s-backup').onchange=()=>{cfg.backup=+$('s-backup').value;keep()};
@@ -929,12 +955,12 @@ function foodForm(x,i,photo){
  const amount=howMuch(read,i==null?'':x.per);
  const keepFood=(c,w)=>{let y=read();if(!y.name||f.kcal.value===''||y.kcal<0){toast('Enter a name and calories');return null}
   if(!y.photo&&photo?.src)y.photo=x.photo=keepPhoto(photo.src);if(c)y=amount.remember(y,c,w);
-  const list=[...myList()],at=i??list.length;list[at]=y;cfg.foods=list;keep();return y};
+  const list=[...myList()],same=list.findIndex(o=>o.name.trim().toLowerCase()===y.name.toLowerCase()),at=i??(same<0?list.length:same);if(i==null&&same>=0)toast('Updated your saved '+y.name,1500);list[at]=y;cfg.foods=list;keep();return y};
  const update=()=>{weight.hidden=['g','ml'].includes(unit.value);amount.show()};
  unit.onchange=()=>{f.per.value=['g','ml'].includes(unit.value)?100:1;update()};
  for(const k of ['per','kcal','protein','carbs','fat'])f[k].oninput=amount.show;
  update();
- sheet('Food label',photo?.src?photo:null,photo?el('p',{class:'mute'},'Check these against the packet.'):null,...fields,weight,...amount.nodes,
+ sheet('Food label',x.note?el('p',{class:'warn'},x.note):null,photo?.src?photo:null,photo?el('p',{class:'mute'},'Check these against the packet.'):null,...fields,weight,...amount.nodes,
   amount.button((n,slot,c,w)=>{const y=keepFood(c,w);if(y)amount.log(y,n,slot,c,w)}),
   btn('Save for later without adding',()=>{if(keepFood()){toast('Saved to My foods');myFoods()}},'wide'));
 }
@@ -964,6 +990,11 @@ async function readLabel(file){
  }catch(e){if(mine===ctl){spin.remove();msg.textContent=e.name==='AbortError'?'It took too long.':e.message;actions.replaceChildren(btn('Try another photo',()=>$('labelphoto').click(),'pri wide'),btn('Type it in',()=>foodForm({unit:'slice'},undefined,photo),'wide'),details())}}
  finally{clearTimeout(timer)}
 }
+window.onLostPhoto=async()=>{
+ try{const res=await fetch('/lost/photo');if(!res.ok)return;const file=await res.blob();if(!file.size)return;
+  sheet('Your photo was saved',el('p',{},'Android closed the app while the camera was open. What was this photo?'),
+   btn('Food',()=>{draft={slot:mealNow(),status:el('div'),q:el('input')};ask(draft.slot,file)},'pri wide'),btn('Nutrition label',()=>readLabel(file),'wide'),
+   btn('Progress photo',()=>{close();keepProgress(file)},'wide'))}catch(e){}};
 $('labelphoto').onchange=()=>{const file=$('labelphoto').files[0];$('labelphoto').value='';if(file)readLabel(file)};
 function snap(){if(!cfg.key){toast('Add your Gemini API key in Settings (⚙) first');return}
  draft={slot:mealNow(),status:el('div'),q:el('input')};
@@ -1016,7 +1047,7 @@ const remind=()=>window.Health?.remind?.(+cfg.remind);
 $('s-remind').value=cfg.remind;$('s-remind').onchange=()=>{cfg.remind=+$('s-remind').value;keep();remind()};
 $('mailtest').onclick=()=>mail(true);
 $('exp').onclick=()=>{$('bk').value=JSON.stringify({days,foods:cfg.foods||[]});$('bk').select();toast(document.execCommand('copy')?'Log copied':'Select the text and copy it')};
-$('imp').onclick=()=>{try{const all=JSON.parse($('bk').value),d=all?.days||all,foods=Array.isArray(all?.foods)?all.foods:[];if(!d||Array.isArray(d)||!Object.keys(d).every(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&d[k]&&typeof d[k]==='object'))throw 0;days={...days,...d};persist();cfg.foods=[...myList(),...foods.filter(n=>n?.name&&!myList().some(o=>o.name===n.name))];keep();render();toast('Restored')}catch(e){toast('That is not a backup from this app')}};
+$('imp').onclick=()=>{try{const all=JSON.parse($('bk').value),d=all?.days||all,foods=Array.isArray(all?.foods)?all.foods:[];if(!d||Array.isArray(d)||!Object.keys(d).every(k=>/^\d{4}-\d\d-\d\d$/.test(k)&&isObj(d[k])))throw 0;days={...days,...cleanLog(d)};delete damaged.fitlog;persist();cfg.foods=[...myList(),...cleanFoods(foods).filter(n=>n?.name&&!myList().some(o=>o.name===n.name))];keep();render();toast('Restored')}catch(e){toast('That is not a backup from this app')}};
 let lastSync=Date.now();
 let syncTick=null;
 function syncWatch(){clearInterval(syncTick);const began=Date.now();syncTick=setInterval(()=>{const s=Math.round((Date.now()-began)/1000);
@@ -1024,7 +1055,7 @@ function syncWatch(){clearInterval(syncTick);const began=Date.now();syncTick=set
 window.onHealth=r=>{
  clearInterval(syncTick);
  if(r.status!=='ok'){$('hcmsg').textContent=r.status==='unsupported'?'Health Connect sync needs Android 14 or newer.':r.status==='denied'?'Not connected. Allow Dream Body in Health Connect settings.':'Could not read Health Connect.';return}
- let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){days[k]={...days[k],...v};n++}}
+ let n=0;for(const [k,v] of Object.entries(r.days)){if(Object.keys(v).length){const typed=days[k]?.weight;days[k]={...days[k],...v,...(typeof typed==='string'&&typed!==''?{weight:typed}:{})};n++}}
  persist();/* say what arrived, so a gap can be traced to the app that records it */
  const has=f=>Object.values(r.days).filter(d=>d[f]!==undefined).length;
  const first=Object.keys(r.days).filter(k=>Object.keys(r.days[k]).length).sort()[0];
@@ -1037,7 +1068,7 @@ $('addwidget').onclick=()=>{if(window.Health?.addWidget)Health.addWidget();else 
 function resetSheet(){
  const wipe=async everything=>{const keepCfg=everything?{}:cfg;
   localStorage.removeItem('fitlog');if(everything)indexedDB.deleteDatabase('dreambody');else await dropPhotos();const {since,shopping,...kept}=keepCfg;localStorage.setItem('fitcfg',JSON.stringify(kept));
-  window.Health?.resetWater?.();days={};location.reload()};
+  window.Health?.resetWater?.();window.Health?.resetHealth?.();localStorage.removeItem('fitlog_damaged');delete damaged.fitlog;days={};location.reload()};
  const confirm=(title,what,everything)=>sheet(title,el('p',{},what+' This cannot be undone.'),el('p',{class:'mute'},'Your records in Health Connect, Fitbit or FITTR are not touched. The app will collect your history from Health Connect again.'),
   btn(everything?'Yes, delete everything':'Yes, delete my log',()=>wipe(everything),'pri wide'),btn('Cancel',close,'wide'));
  sheet('Start again',el('p',{class:'mute'},'Tip: copy your log under Backup first if you might want it later. A backup in Downloads is not removed, but new entries will replace it, so rename that file first to keep it.'),

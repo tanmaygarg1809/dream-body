@@ -43,13 +43,13 @@ function sendWeekly() {
     'Average resting heart rate: ' + avg('rhr'),
     'Average calories logged: ' + avg('kcal') + ' (target ' + data.kcal + ')',
     'Average protein: ' + avg('protein') + ' g',
-    'Workouts: ' + (keys.map(k => data.days[k].gym).filter(String).join(', ') || 'none logged')
+    'Workouts: ' + (keys.map(k => ({'Gym A': 'Strength 1', 'Gym B': 'Strength 2'})[data.days[k].gym] || data.days[k].gym).filter(Boolean).join(', ') || 'none logged')
   ];
   keys.filter(k => data.days[k].m).forEach(k => lines.push('Measurements ' + k + ': ' + JSON.stringify(data.days[k].m)));
   const key = props.getProperty('GEMINI_KEY');
   if (key) {
     try {
-      const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
+      const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
         method: 'post', contentType: 'application/json', headers: {'x-goog-api-key': key},
         payload: JSON.stringify({contents: [{parts: [{text: 'You are a supportive fitness coach. In under 120 plain words, no markdown, say what went well and give 3 actions for next week. Never advise under 1500 kcal. Missing data is not zero.\n' + lines.join('\n')}]}]})
       });

@@ -38,6 +38,9 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pending;
     private File cameraFile;
     private WebView web;
+    // A photo that came back after Android had closed and restarted the app.
+    private Uri lost;
+    private boolean askedNotify;
 
     /** Matches the phone's status and navigation bars to the page. */
     private void applyTheme(boolean light) {
@@ -64,11 +67,24 @@ public class MainActivity extends Activity {
 
         WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/lost/", path -> {
+                    try {
+                        return lost == null ? null : new WebResourceResponse("image/jpeg", null,
+                                getContentResolver().openInputStream(lost));
+                    } catch (java.io.IOException | SecurityException e) {
+                        return null;
+                    }
+                })
                 .build();
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return assets.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                offerLost();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -125,11 +141,17 @@ public class MainActivity extends Activity {
             @JavascriptInterface
             public void dinner(boolean on, String loggedDay) {
                 Reminder.dinner(MainActivity.this, on, loggedDay);
+                if (on) runOnUiThread(() -> askNotifications());
             }
 
             @JavascriptInterface
             public void backup(String json) {
                 Backup.write(MainActivity.this, json);
+            }
+
+            @JavascriptInterface
+            public void resetHealth() {
+                getSharedPreferences("health", MODE_PRIVATE).edit().clear().apply();
             }
 
             @JavascriptInterface
@@ -222,10 +244,20 @@ public class MainActivity extends Activity {
 
     private void setReminder(int day) {
         Reminder.save(this, day);
-        if (day > 0 && Build.VERSION.SDK_INT >= 33
+        if (day > 0) askNotifications();
+    }
+
+    /** Once per run: either reminder needs this on Android 13 and newer. */
+    private void askNotifications() {
+        if (!askedNotify && Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            askedNotify = true;
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, NOTIFY);
         }
+    }
+
+    private void offerLost() {
+        if (lost != null) web.evaluateJavascript("window.onLostPhoto && window.onLostPhoto()", null);
     }
 
     /** ask: true when the person tapped the button, so we may show the permission screen. */
@@ -263,7 +295,17 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
-        if (request != PICK_PHOTO || pending == null) return;
+        if (request != PICK_PHOTO) return;
+        if (pending == null) {
+            // The app was restarted while the camera or gallery was open.
+            if (result != RESULT_OK) return;
+            if (data != null && data.getData() != null) lost = data.getData();
+            else if (cameraFile.length() > 0) {
+                lost = FileProvider.getUriForFile(this, getPackageName() + ".files", cameraFile);
+            }
+            offerLost();
+            return;
+        }
         Uri[] chosen = null;
         if (result == RESULT_OK) {
             if (data != null && data.getData() != null) {
