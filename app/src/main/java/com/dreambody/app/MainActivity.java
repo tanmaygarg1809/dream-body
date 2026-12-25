@@ -14,6 +14,10 @@ import android.provider.MediaStore;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import org.json.JSONObject;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -72,6 +76,12 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (pending != null) pending.onReceiveValue(null);
                 pending = callback;
+                // Restoring a backup picks a file, not a photo.
+                if (String.join(",", params.getAcceptTypes()).contains("json")) {
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_PHOTO);
+                    return true;
+                }
                 cameraFile.delete();
                 Uri output = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", cameraFile);
                 Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
@@ -91,7 +101,7 @@ public class MainActivity extends Activity {
                 Intent gallery = new Intent(Intent.ACTION_GET_CONTENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("image/*");
-                Intent chooser = Intent.createChooser(gallery, "Food photo")
+                Intent chooser = Intent.createChooser(gallery, "Choose a photo")
                         .putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
                 startActivityForResult(chooser, PICK_PHOTO);
                 return true;
@@ -105,6 +115,21 @@ public class MainActivity extends Activity {
                     getPreferences(MODE_PRIVATE).edit().putBoolean("light", light).apply();
                     applyTheme(light);
                 });
+            }
+
+            @JavascriptInterface
+            public void scanBarcode() {
+                runOnUiThread(() -> scan());
+            }
+
+            @JavascriptInterface
+            public void dinner(boolean on, String loggedDay) {
+                Reminder.dinner(MainActivity.this, on, loggedDay);
+            }
+
+            @JavascriptInterface
+            public void backup(String json) {
+                Backup.write(MainActivity.this, json);
             }
 
             @JavascriptInterface
@@ -149,6 +174,20 @@ public class MainActivity extends Activity {
         }, "Health");
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html");
+    }
+
+    /** Google's own barcode screen, so the app needs no camera permission. */
+    private void scan() {
+        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8,
+                        Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+                .enableAutoZoom()
+                .build();
+        GmsBarcodeScanning.getClient(this, options).startScan()
+                .addOnSuccessListener(code -> web.evaluateJavascript(
+                        "window.onBarcode(" + JSONObject.quote(code.getRawValue()) + ")", null))
+                .addOnFailureListener(e -> web.evaluateJavascript(
+                        "window.onBarcode(null," + JSONObject.quote(String.valueOf(e.getMessage())) + ")", null));
     }
 
     /** Health Connect's own screen for this app, where each kind of data can be switched on. */
