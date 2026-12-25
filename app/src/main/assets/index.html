@@ -4,6 +4,9 @@
 <title>Dream Body</title>
 <style>
 :root{color-scheme:dark;--bg:#0f1113;--card:#191c20;--in:#22262c;--ink:#f2f4f5;--mute:#8e969e;--line:#2a2f36;--acc:#8fe0a8;--on:#08180e;--warn:#ffab66;--red:#f28b8b;--blue:#7fb8ff;--gold:#f3c969}
+/* the white screen */
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--card:#f6f7f9;--in:#e9ecf0;--ink:#14171a;--mute:#59626c;--line:#dde1e6;--acc:#1c7c45;--on:#fff;--warn:#a84b00;--red:#c22f2f;--blue:#1f66c0;--gold:#a06c00}
+[data-theme=light] #veil{background:#0006}[data-theme=light] #fab{box-shadow:0 4px 14px #0003}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 16px 6px}
@@ -36,7 +39,7 @@ label{display:block;font-size:12px;color:var(--mute);margin:8px 0}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:10px 0;font-size:10px;text-align:center;line-height:1.3}.week div{padding:6px 1px;border-radius:8px;background:var(--in)}.week b{display:block;font-size:11px}.week [aria-current=true]{outline:2px solid var(--acc)}
 .fold summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer}.fold summary::-webkit-details-marker{display:none}.fold summary h2{margin:0}
 .fold summary::after{content:'▾';color:var(--mute);font-size:18px}.fold[open] summary::after{content:'▴'}.fold[open] summary{margin-bottom:8px}.fold:not([open]){padding-bottom:16px}
-#strip button.now,#strip button.now b{color:var(--gold)}#strip button.now{border-color:var(--gold)}#strip button.now[aria-selected=true]{background:var(--gold);color:#0f1113}#strip button.now[aria-selected=true] b{color:#0f1113}
+#strip button.now,#strip button.now b{color:var(--gold)}#strip button.now{border-color:var(--gold)}#strip button.now[aria-selected=true]{background:var(--gold);color:var(--bg)}#strip button.now[aria-selected=true] b{color:var(--bg)}
 .edit{color:var(--acc);font-size:13px;white-space:nowrap}
 .adds{margin:10px 0}.adds button{margin:0}
 .food{border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:10px}.food .row{gap:8px;margin-bottom:8px}
@@ -80,6 +83,7 @@ section{animation:in .2s}
  <div class="row"><input class="grow" id="c-q" placeholder="Ask your coach" aria-label="Question"><button class="pri" id="c-ask">Send</button></div>
 </section>
 <section id="v-set" hidden>
+ <div class="card" id="look"><h2>Appearance</h2><div class="chips"><button id="t-dark">Dark</button><button id="t-light">White</button></div></div>
  <div class="card" id="calc"><h2>Calculate my targets</h2><div class="mute">Fill in your details. An estimate for adults, not for pregnancy or a medical condition.</div>
   <div class="two"><label>Age<input id="p-age" type="number" inputmode="numeric"></label><label>Sex<select id="p-sex"><option value="">Choose</option><option value="m">Male</option><option value="f">Female</option></select></label>
   <label>Height cm<input id="p-height" type="number" inputmode="numeric"></label><label>Weight now kg<input id="p-weight" type="number" inputmode="decimal"></label><label>Goal kg<input id="p-goal" type="number" inputmode="decimal"></label>
@@ -206,7 +210,7 @@ function home(){
  const d=cur(),k=sum(d.meals,'kcal'),s=scores(d),w=weights().at(-1),bmi=w?w[1]/(cfg.height/100)**2:0;
  const mini=(label,value,sub,fn)=>el('div',{class:'mini tap',onclick:fn},el('h2',{},label),el('b',{},value),el('span',{class:'mute'},sub));
  const ring=s.length?Math.round(mean(s.map(a=>a[1]))):0;
- const stages=d.stages||[],total=stages.reduce((a,x)=>a+x[0],0),names={1:['Awake','#e8edf0'],3:['Awake','#e8edf0'],7:['Awake','#e8edf0'],4:['Light','#6f93e8'],5:['Deep','#3559c9'],6:['REM','#a9d2fb']},by={};
+ const stages=d.stages||[],total=stages.reduce((a,x)=>a+x[0],0),names={1:['Awake','var(--ink)'],3:['Awake','var(--ink)'],7:['Awake','var(--ink)'],4:['Light','#6f93e8'],5:['Deep','#3559c9'],6:['REM','#a9d2fb']},by={};
  stages.forEach(([m,t])=>{const [n,c]=names[t]||['Asleep','#8b7fe0'];by[n]={m:(by[n]?.m||0)+m,c}});
  const series=d.hrSeries||[],lo=Math.min(...series),range=Math.max(...series)-lo||1;
  fill($('v-home'),
@@ -227,7 +231,7 @@ function home(){
   card('Habits',null,div('mute','Sugary drinks today'),el('div',{class:'chips',style:'margin-top:8px'},...['None','Had some'].map(v=>el('button',{'aria-selected':d.sugar===v,onclick:()=>save({sugar:v})},v)))));
 }
 /* sleep: one night, the last 7 days or the last 30 days */
-const PHASES=[['Awake','#e8edf0',[1,3,7]],['REM','#a9d2fb',[6]],['Light','#6f93e8',[4]],['Deep','#3559c9',[5]],['Asleep','#8b7fe0',[0,2]]];
+const PHASES=[['Awake','var(--ink)',[1,3,7]],['REM','#a9d2fb',[6]],['Light','#6f93e8',[4]],['Deep','#3559c9',[5]],['Asleep','#8b7fe0',[0,2]]];
 const phaseOf=t=>Math.max(0,PHASES.findIndex(p=>p[2].includes(t)));
 const minutes=(st,i)=>(st||[]).filter(x=>phaseOf(x[1])===i).reduce((a,x)=>a+x[0],0);
 /* wake-ups in the night: awake spells, not counting before falling asleep or after getting up */
@@ -852,5 +856,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)return void
 /* repair units saved under another spelling, so 100 "Gm" no longer counts as 100 lots of 100 g */
 {let fixed=false;for(const d of Object.values(days))for(const [i,m] of (d.meals||[]).entries()){const u=canon(m.unit);if(!m.unit||u===m.unit)continue;const y={...m,unit:u};if(u==='g'||u==='ml'){y.grams=+m.qty||+m.grams||0;delete y.per}d.meals[i]=y;fixed=true}
  if(fixed)persist()}
+function applyTheme(){const light=cfg.theme==='light';document.documentElement.dataset.theme=light?'light':'dark';
+ $('t-dark').setAttribute('aria-selected',!light);$('t-light').setAttribute('aria-selected',light);window.Health?.theme?.(light)}
+for(const t of ['dark','light'])$('t-'+t).onclick=()=>{cfg.theme=t;keep();applyTheme();render()};
+applyTheme();
 window.pullWater();render();remind();window.Health?.sync();mail(false);
 </script></body></html>

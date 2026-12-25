@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.graphics.drawable.ColorDrawable;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -33,12 +35,25 @@ public class MainActivity extends Activity {
     private File cameraFile;
     private WebView web;
 
+    /** Matches the phone's status and navigation bars to the page. */
+    private void applyTheme(boolean light) {
+        int page = light ? 0xFFFFFFFF : 0xFF0F1113;
+        web.setBackgroundColor(page);
+        getWindow().setBackgroundDrawable(new ColorDrawable(page));
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(light ? 0xFFF6F7F9 : 0xFF191C20);
+        View root = getWindow().getDecorView();
+        int dark = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags = root.getSystemUiVisibility();
+        root.setSystemUiVisibility(light ? flags | dark : flags & ~dark);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         cameraFile = new File(getCacheDir(), "meal.jpg");
         web = new WebView(this);
-        web.setBackgroundColor(0xFF0F1113);
+        applyTheme(getPreferences(MODE_PRIVATE).getBoolean("light", false));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -84,6 +99,14 @@ public class MainActivity extends Activity {
         });
         // Only the bundled page is ever loaded, so only it can call this.
         web.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void theme(boolean light) {
+                runOnUiThread(() -> {
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("light", light).apply();
+                    applyTheme(light);
+                });
+            }
+
             @JavascriptInterface
             public void connect() {
                 runOnUiThread(() -> health(true));
